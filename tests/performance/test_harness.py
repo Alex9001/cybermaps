@@ -405,6 +405,36 @@ class ProcessLimitTests(unittest.TestCase):
         self.assertGreater(data['rss_bytes'], 0)
         self.assertGreater(data['processes'], 0)
 
+    def test_podman_cgroup_limit_detection(self):
+        def fake_info(rootless, manager):
+            payload = json.dumps({'host': {'security': {'rootless': rootless}, 'cgroupManager': manager}})
+            return SimpleNamespace(returncode=0, stdout=payload, stderr='')
+
+        with patch.object(run.subprocess, 'run', return_value=fake_info(True, 'cgroupfs')), \
+             patch.object(Path, 'read_text', return_value='0::/1\n'), \
+             patch.object(run.os, 'access', return_value=False):
+            self.assertFalse(run.podman_cgroup_limits_supported())
+
+        with patch.object(run.subprocess, 'run', return_value=fake_info(True, 'cgroupfs')), \
+             patch.object(Path, 'read_text', return_value='0::/user\n'), \
+             patch.object(run.os, 'access', return_value=True):
+            self.assertTrue(run.podman_cgroup_limits_supported())
+
+        with patch.object(run.subprocess, 'run', return_value=fake_info(True, 'systemd')):
+            self.assertTrue(run.podman_cgroup_limits_supported())
+
+        with patch.object(run.subprocess, 'run', return_value=fake_info(False, 'cgroupfs')):
+            self.assertTrue(run.podman_cgroup_limits_supported())
+
+        runtime = object.__new__(run.Runtime)
+        runtime.cgroup_limits_supported = False
+        self.assertEqual([], runtime.container_limit_flags(3, '7g', 256))
+        runtime.cgroup_limits_supported = True
+        self.assertEqual(
+            ['--cpus=3', '--memory=7g', '--memory-swap=7g', '--pids-limit=256'],
+            runtime.container_limit_flags(3, '7g', 256),
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

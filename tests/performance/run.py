@@ -37,6 +37,32 @@ def utc_now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def podman_cgroup_limits_supported(env=None):
+    """Detect whether rootless Podman can write cgroup v2 resource limits."""
+    result = subprocess.run(['podman', 'info', '--format', 'json'], cwd=ROOT, env=env, text=True, capture_output=True)
+    if result.returncode != 0:
+        return True
+    try:
+        info = json.loads(result.stdout)
+    except ValueError:
+        return True
+    host = info.get('host', {}) if isinstance(info, dict) else {}
+    security = host.get('security', {}) if isinstance(host, dict) else {}
+    if not security.get('rootless') or host.get('cgroupManager') == 'systemd':
+        return True
+    try:
+        cgroup_text = Path('/proc/self/cgroup').read_text()
+    except OSError:
+        return True
+    relative = ''
+    for line in cgroup_text.splitlines():
+        if line.startswith('0::'):
+            relative = line.split('::', 1)[1].lstrip('/')
+            break
+    cgroup_path = Path('/sys/fs/cgroup') / relative if relative else Path('/sys/fs/cgroup')
+    return os.access(cgroup_path, os.W_OK)
+
+
 def package_version(path):
     with zipfile.ZipFile(path) as archive:
         header = archive.read('cybermaps/cybermaps.php').decode('utf-8')
@@ -260,6 +286,7 @@ class Runtime:
         self.redis = self.identifier + '-redis'
         self.db_image = MYSQL_IMAGE if args.database == 'mysql' else DB_IMAGE
         self.db_client = 'mysql' if args.database == 'mysql' else 'mariadb'
+        self.cgroup_limits_supported = podman_cgroup_limits_supported(self.env)
 
     def command(self, *args, timeout=300, input=None, check=True):
         self.check_watchdog()
@@ -282,6 +309,11 @@ class Runtime:
 
     def bounded(self, memory):
         return ['/performance/limits', self.cpus, str(memory)]
+
+    def container_limit_flags(self, cpus, memory, pids):
+        if not self.cgroup_limits_supported:
+            return []
+        return [f'--cpus={cpus}', f'--memory={memory}', f'--memory-swap={memory}', f'--pids-limit={pids}']
 
     def freeze_package(self, expected_digest):
         self.archive = self.work / 'package' / self.args.zip.name
@@ -314,7 +346,7 @@ class Runtime:
         self.watch_thread.start()
         self.command('podman', 'network', 'create', self.identifier)
         self.command('podman', 'run', '-d', '--name', self.db, '--network', self.identifier,
-                     '--cpus=3', '--memory=7g', '--memory-swap=7g', '--pids-limit=256', '--entrypoint', '/performance/limits',
+                     *self.container_limit_flags(3, '7g', 256), '--entrypoint', '/performance/limits',
                      '-v', f'{self.work}/performance:/performance:ro',
                      '-e', 'MYSQL_ROOT_PASSWORD=perf', '-e', 'MYSQL_DATABASE=wordpress',
                      '-e', 'MARIADB_ROOT_PASSWORD=perf', '-e', 'MARIADB_DATABASE=wordpress',
@@ -328,7 +360,7 @@ class Runtime:
         else:
             raise RuntimeError('Database readiness timed out')
         self.command('podman', 'run', '-d', '--name', self.http, '--network', self.identifier, '--user', '0:0',
-                     '--cpus=2.5', '--memory=4g', '--memory-swap=4g', '--pids-limit=256',
+                     *self.container_limit_flags(2.5, '4g', 256),
                      '--entrypoint', '/performance/limits',
                      '-p', '127.0.0.1::8080', '-v', f'{self.web}:/var/www/html',
                      '-v', f'{ROOT}/docs/generated/tmp/wp-cli-modern:/cli-tools:ro',
@@ -358,7 +390,7 @@ class Runtime:
         self.wp('core', 'install', f'--url={self.base}', '--title=Cybermaps Performance Fixture', '--admin_user=perf-admin',
                 '--admin_password=disposable-performance-only', '--admin_email=perf@example.test', '--skip-email', '--quiet')
         self.command('podman', 'run', '-d', '--name', self.redis, '--network', self.identifier,
-                     '--cpus=0.5', '--memory=1g', '--memory-swap=1g', '--pids-limit=64',
+                     *self.container_limit_flags(0.5, '1g', 64),
                      '--entrypoint', '/performance/limits', '-v', f'{self.work}/performance:/performance:ro',
                      self.redis_image, self.cpus, '1024', 'docker-entrypoint.sh', 'redis-server', '--maxmemory', '768mb', '--maxmemory-policy', 'allkeys-lru', '--save', '', '--appendonly', 'no')
         self.wp('plugin', 'install', 'redis-cache', '--version=2.7.0', '--quiet')
@@ -379,7 +411,7 @@ class Runtime:
             'harness_sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (self.work / 'performance').iterdir() if p.is_file()},
             'label': self.args.label, 'args': {key: str(value) if isinstance(value, Path) else value for key, value in vars(self.args).items()},
             'hardware': platform.uname()._asdict(), 'cpu_count_host': os.cpu_count(),
-            'limits': {'db_cpus': 3, 'php_cpus': 2.5, 'redis_cpus': 0.5, 'db_memory_gib': 7, 'php_memory_gib': 4, 'redis_memory_gib': 1, 'php_request_memory_mib': 1024, 'storage_stop_gib': 90, 'verified_cpu_affinity': self.cpus, 'db_address_space_gib': 6, 'redis_address_space_gib': 1, 'php_process_address_space_gib': 1, 'max_simultaneous_php_processes': 3, 'sql_helper_address_space_mib': 256, 'accounting': 'Affinity and per-process RLIMIT_AS verified through procfs; cgroup flags are requested but may not be enforced by nested Podman. Named process-limit subtotal: DB6+Redis1+PHP3+SQLhelpers0.5=10.5GiB. Small timeout supervisors additionally inherit CLI caps, so this is not an absolute aggregate-AS bound. Engine/controller overhead outside container budget; sampled combined-RSS watchdog stops above12GiB, not a cgroup guarantee.'},
+            'limits': {'db_cpus': 3, 'php_cpus': 2.5, 'redis_cpus': 0.5, 'db_memory_gib': 7, 'php_memory_gib': 4, 'redis_memory_gib': 1, 'php_request_memory_mib': 1024, 'storage_stop_gib': 90, 'verified_cpu_affinity': self.cpus, 'db_address_space_gib': 6, 'redis_address_space_gib': 1, 'php_process_address_space_gib': 1, 'max_simultaneous_php_processes': 3, 'sql_helper_address_space_mib': 256, 'cgroup_flags_applied': self.cgroup_limits_supported, 'accounting': 'Affinity and per-process RLIMIT_AS verified through procfs; cgroup flags are ' + ('requested but may not be enforced by nested Podman.' if self.cgroup_limits_supported else 'omitted because rootless Podman uses non-writable cgroupfs.') + ' Named process-limit subtotal: DB6+Redis1+PHP3+SQLhelpers0.5=10.5GiB. Small timeout supervisors additionally inherit CLI caps, so this is not an absolute aggregate-AS bound. Engine/controller overhead outside container budget; sampled combined-RSS watchdog stops above12GiB, not a cgroup guarantee.'},
             'images': self.image_records, 'image_roles': self.image_roles,
             'versions': self.wp('eval', 'echo json_encode(["php"=>PHP_VERSION,"wp"=>get_bloginfo("version"),"plugin"=>CYBERMAPS_VERSION]);').stdout,
             'cold_definition': 'Application caches cleared; MariaDB buffer pool and OS caches not flushed.',
