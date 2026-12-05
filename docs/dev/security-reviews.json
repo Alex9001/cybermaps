@@ -2667,6 +2667,24 @@
         "tests/Core/TranslationRegistryTest.php"
       ]
     },
+    "src/Core/TranslationRegistry.php::get_group_members_fresh": {
+      "inventory": {
+        "path": "src/Core/TranslationRegistry.php",
+        "scope": "get_group_members_fresh",
+        "requests": [],
+        "suppressions": [
+          "// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Cross-site assignment authorization requires every current member of the plugin-owned translation group."
+        ],
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
+        "code_sha256": "a4e5fd574ef7078a40f9cf9c6d1c69892ce2988a87fb9fa98426dff1a1f02c36",
+        "findings": {}
+      },
+      "rationale": "User-approved narrow DirectQuery/NoCaching exception reviewed in docs/dev/TRANSLATION-AUTHORIZATION-REVIEW.md. Queries the plugin-owned network table ({$wpdb->base_prefix}cybermaps_translations) using $wpdb->prepare() with %i, %d, and %s (zero PreparedSQL findings). Called by InternationalPanel::validate_new_assignment() from capability/nonce-guarded classic and REST editor save flows to authorize cross-site joins against every current member, including rows beyond the 100-row public limit and rows whose lang_code normalizes to an empty string; database errors and empty results fail closed with zero writes. Validation and update_relationship() remain separate calls, so this read establishes authoritative membership at validation time.",
+      "tests": [
+        "tests/Core/TranslationRegistryTest.php",
+        "tests/Admin/InternationalPanelTest.php"
+      ]
+    },
     "src/Core/TranslationRegistry.php::get_group_site_ids": {
       "inventory": {
         "path": "src/Core/TranslationRegistry.php",

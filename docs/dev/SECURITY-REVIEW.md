@@ -64,15 +64,20 @@ family change and a retained, administrator-edited legacy file.
 
 ### Security hardening review for 8.1.3
 
-All 217 reviewed scopes retain their exact annotation-blind finding sets,
-request-superglobal lists, and suppression sets; no new PHPCS suppressions or
-direct filesystem I/O calls were added. Thirty-three entries changed only their
-containing file hashes because unrelated methods in those files were hardened
-(bounded diagnostic HTTP probes, REST briefing and JSON Feed generation fences,
-`well_known` edge invalidation and per-mutation generation epochs, sink-level
-filesystem revalidation and bounded `WP_Filesystem` ownership reads, Varnish
-HTTPS-by-default transport validation, and private REST `api_secret` strength
-and redacted rotation controls).
+All 217 pre-existing reviewed scopes retain their exact annotation-blind finding
+sets, request-superglobal lists, and suppression sets, and no direct filesystem
+I/O calls were added. One user-approved line-scoped `DirectQuery`/`NoCaching`
+read annotation was added on `TranslationRegistry::get_group_members_fresh`
+(bringing the exact ledger to 218 reviewed scopes) so cross-site multisite
+translation-group authorization queries the plugin-owned custom table freshly
+without stale-cache bypasses; its full boundary review is recorded in
+`docs/dev/TRANSLATION-AUTHORIZATION-REVIEW.md`. Thirty-three pre-existing
+entries changed only their containing file hashes because unrelated methods in
+those files were hardened (bounded diagnostic HTTP probes, REST briefing and
+JSON Feed generation fences, `well_known` edge invalidation and per-mutation
+generation epochs, sink-level filesystem revalidation and bounded `WP_Filesystem`
+ownership reads, Varnish HTTPS-by-default transport validation, and private REST
+`api_secret` strength and redacted rotation controls).
 
 Four reviewed function bodies changed after line-by-line inspection:
 `InternationalPanel::save_meta_box_data` now forwards the escaped actionable

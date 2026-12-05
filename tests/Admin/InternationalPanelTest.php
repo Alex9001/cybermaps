@@ -356,6 +356,21 @@ final class InternationalPanelTest extends TestCase {
 		$this->assertSame( array( 0 ), $cases['create_ignores_typed_group']['update_groups'] );
 	}
 
+	public function test_real_registry_authorization_denies_101st_inaccessible_invalid_lang_member_and_db_error_despite_warm_cache(): void {
+		$result = $this->run_php_script( $this->real_registry_authorization_harness_script() );
+		$this->assertSame( 0, $result['exit'], $result['error'] );
+		$this->assertSame( '', $result['error'] );
+		$cases = json_decode( $result['output'], true, 512, JSON_THROW_ON_ERROR );
+
+		$this->assertSame( 403, $cases['row_101_inaccessible']['status'] );
+		$this->assertStringContainsString( 'cannot edit every post', $cases['row_101_inaccessible']['message'] );
+		$this->assertSame( 0, $cases['row_101_inaccessible']['writes'] );
+
+		$this->assertSame( 404, $cases['db_read_error']['status'] );
+		$this->assertStringContainsString( 'does not exist', $cases['db_read_error']['message'] );
+		$this->assertSame( 0, $cases['db_read_error']['writes'] );
+	}
+
 	private function prepare_save(): void {
 		$_POST = array();
 		$GLOBALS['cybermaps_mock_options'] = array(
@@ -585,6 +600,207 @@ $results = array(
 	'create_ignores_typed_group' => harness_case( 'create', 9001, $cross_site_members, false, array(), 'en-US' ),
 );
 echo json_encode( $results );
+SCRIPT;
+		return str_replace( '__BOOTSTRAP__', $bootstrap, $script );
+	}
+
+	/** Build an isolated harness pairing InternationalPanel with the real TranslationRegistry. */
+	private function real_registry_authorization_harness_script(): string {
+		$bootstrap = dirname( __DIR__, 2 ) . '/tests/bootstrap.php';
+		$script    = <<<'SCRIPT'
+<?php
+declare(strict_types=1);
+
+class WP_Error {
+	public function __construct( private string $code = '', private string $message = '', private array $data = array() ) {}
+	public function get_error_code(): string { return $this->code; }
+	public function get_error_data(): array { return $this->data; }
+	public function get_error_message(): string { return $this->message; }
+}
+
+function current_user_can_for_site( $blog_id, $capability, ...$args ) {
+	$object_id = (int) ( $args[0] ?? 0 );
+	return ! empty( $GLOBALS['harness_remote_edit'][ (int) $blog_id ][ $object_id ] )
+		&& in_array( (string) $capability, array( 'edit_post' ), true );
+}
+
+require '__BOOTSTRAP__';
+
+class RealRegistryAuthorizationDb {
+	public string $base_prefix = 'wp_';
+	public string $last_error = '';
+	public bool $fail_fresh_read = false;
+	public int $writes = 0;
+	/** @var array<int,array<string,mixed>> */
+	public array $rows = array();
+
+	public function prepare( string $query, ...$args ): string {
+		return wp_json_encode( array( 'query' => $query, 'args' => $args ) ) ?: '';
+	}
+
+	public function get_var( string $prepared ): mixed {
+		$payload = json_decode( $prepared, true );
+		$args    = is_array( $payload['args'] ?? null ) ? $payload['args'] : array();
+		if ( str_contains( (string) ( $payload['query'] ?? '' ), 'SELECT group_id' ) ) {
+			foreach ( $this->rows as $row ) {
+				if (
+					(int) $row['site_id'] === (int) ( $args[1] ?? 0 )
+					&& (int) $row['item_id'] === (int) ( $args[2] ?? 0 )
+					&& (string) $row['item_type'] === (string) ( $args[3] ?? '' )
+				) {
+					return (string) $row['group_id'];
+				}
+			}
+		}
+		return null;
+	}
+
+	public function get_results( string $prepared, $output = OBJECT ): array {
+		unset( $output );
+		$payload = json_decode( $prepared, true );
+		$query   = (string) ( $payload['query'] ?? '' );
+		$args    = is_array( $payload['args'] ?? null ) ? $payload['args'] : array();
+		if ( str_contains( $query, 'SELECT site_id, item_id, lang_code' ) ) {
+			if ( $this->fail_fresh_read ) {
+				$this->last_error = 'injected authorization read failure';
+				return array();
+			}
+			$this->last_error = '';
+			$group_id         = (int) ( $args[1] ?? 0 );
+			$object_type      = (string) ( $args[2] ?? '' );
+			$matches          = array();
+			foreach ( $this->rows as $row ) {
+				if (
+					(int) $row['group_id'] === $group_id
+					&& (string) $row['item_type'] === $object_type
+					&& (int) $row['site_id'] > 0
+					&& (int) $row['item_id'] > 0
+				) {
+					$matches[] = array(
+						'site_id'   => $row['site_id'],
+						'item_id'   => $row['item_id'],
+						'lang_code' => $row['lang_code'],
+					);
+				}
+			}
+			return $matches;
+		}
+		return array();
+	}
+
+	public function query( string $prepared ): int {
+		unset( $prepared );
+		++$this->writes;
+		return 1;
+	}
+
+	public function insert( ...$args ): int {
+		unset( $args );
+		++$this->writes;
+		return 1;
+	}
+
+	public function update( ...$args ): int {
+		unset( $args );
+		++$this->writes;
+		return 1;
+	}
+
+	public function replace( ...$args ): int {
+		unset( $args );
+		++$this->writes;
+		return 1;
+	}
+
+	public function delete( ...$args ): int {
+		unset( $args );
+		++$this->writes;
+		return 1;
+	}
+}
+
+function run_real_case( bool $fail_fresh_read ): array {
+	$GLOBALS['cybermaps_mock_options'] = array(
+		'cybermaps_settings' => array(
+			'enable_translation_integrations' => '1',
+			'site_language'                   => 'en-US',
+		),
+	);
+	$GLOBALS['cybermaps_mock_current_user_capabilities'] = array( 'edit_post' );
+	$GLOBALS['cybermaps_mock_post_meta']                 = array();
+	$GLOBALS['cybermaps_mock_post_type_objects']         = array(
+		'post' => (object) array( 'name' => 'post', 'public' => true ),
+	);
+	$GLOBALS['cybermaps_mock_posts']                     = array(
+		81 => new \WP_Post( array( 'ID' => 81, 'post_type' => 'post' ) ),
+	);
+	$GLOBALS['cybermaps_mock_is_multisite']              = true;
+	$GLOBALS['cybermaps_mock_current_blog_id']           = 1;
+	$GLOBALS['cybermaps_mock_blog_stack']                = array();
+	$GLOBALS['cybermaps_mock_switched_blogs']            = array();
+
+	$db = new RealRegistryAuthorizationDb();
+	$remote_edit = array( 2 => array() );
+	for ( $i = 1; $i <= 100; ++$i ) {
+		$db->rows[] = array(
+			'id'        => $i,
+			'group_id'  => 9001,
+			'site_id'   => 2,
+			'item_id'   => $i,
+			'item_type' => 'post',
+			'lang_code' => 'fr-FR',
+		);
+		$remote_edit[2][ $i ] = true;
+	}
+	// Row 101 sits beyond the public 100-row read cap, has an invalid language tag, and is inaccessible.
+	$db->rows[] = array(
+		'id'        => 101,
+		'group_id'  => 9001,
+		'site_id'   => 3,
+		'item_id'   => 999,
+		'item_type' => 'post',
+		'lang_code' => '--invalid--',
+	);
+	$db->fail_fresh_read = $fail_fresh_read;
+	$GLOBALS['harness_remote_edit'] = $remote_edit;
+	$GLOBALS['wpdb'] = $db;
+
+	// Warm legacy/public translation transients with only accessible rows so stale cache cannot authorize the join.
+	set_transient(
+		'cybermaps_trans_2_1_post',
+		array( array( 'group_id' => 9001, 'site_id' => 2, 'item_id' => 1, 'item_type' => 'post', 'lang_code' => 'fr-FR' ) ),
+		HOUR_IN_SECONDS
+	);
+	set_transient( 'cybermaps_trans_1_81_post', array(), HOUR_IN_SECONDS );
+
+	$panel = new \Cybermaps\Admin\InternationalPanel( new \Cybermaps\Core\TranslationRegistry() );
+	$request = new class() {
+		public function get_param( string $key ): int|string {
+			return match ( $key ) {
+				'post_id'  => 81,
+				'group_id' => 9001,
+				default    => 'assign',
+			};
+		}
+	};
+
+	$response = $panel->handle_editor_update( $request );
+	$status   = is_wp_error( $response ) ? (int) ( $response->get_error_data()['status'] ?? 0 ) : $response->get_status();
+	$message  = is_wp_error( $response ) ? $response->get_error_message() : '';
+
+	return array(
+		'status'  => $status,
+		'message' => $message,
+		'writes'  => $db->writes,
+	);
+}
+
+echo json_encode(
+	array(
+		'row_101_inaccessible' => run_real_case( false ),
+		'db_read_error'        => run_real_case( true ),
+	)
+);
 SCRIPT;
 		return str_replace( '__BOOTSTRAP__', $bootstrap, $script );
 	}

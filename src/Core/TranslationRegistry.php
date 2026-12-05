@@ -118,7 +118,8 @@ class TranslationRegistry {
 
 		global $wpdb;
 		$table = $wpdb->base_prefix . 'cybermaps_translations';
-		$rows  = $wpdb->get_results(
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Cross-site assignment authorization requires every current member of the plugin-owned translation group.
+		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT site_id, item_id, lang_code
 				FROM %i

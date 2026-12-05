@@ -260,7 +260,12 @@ throttling, static-parity, and status coverage.
   annotations on `AuditRunRepository::insert_finding` and
   `AuditRunRepository::insert_finding_batch`, reviewed in
   `docs/dev/AUDIT-STORAGE-REVIEW.md` and the function-scoped security ledger.
-  It does not permit additional SQL suppressions or relax any other check.
+  The user-approved translation-authorization exception is limited to the single
+  `DirectQuery`/`NoCaching` read annotation on
+  `TranslationRegistry::get_group_members_fresh`, reviewed in
+  `docs/dev/TRANSLATION-AUTHORIZATION-REVIEW.md` and the function-scoped
+  security ledger. Neither exception permits additional SQL suppressions or
+  relaxes any other check.
 - Shipped PHP must not mutate output buffers (`ob_start`, cleanup, flush, or
   capture calls). Build protocol bodies as strings and preserve caller-owned
   buffers. Standalone report styles use isolated `WP_Styles` accumulation.
