@@ -86,6 +86,8 @@ final class SitemapStatusTest extends TestCase {
 			$probe['url']
 		);
 		$this->assertSame( $challenge, $probe['args']['headers']['X-Cybermaps-Diagnostic-Challenge'] );
+		$this->assertSame( 5, $probe['args']['timeout'] );
+		$this->assertSame( 1024, $probe['args']['limit_response_size'] );
 		$this->assertSame( '1', $probe['args']['headers']['X-Cybermaps-Diagnostic'] );
 		$prior = $_SERVER['HTTP_X_CYBERMAPS_DIAGNOSTIC'] ?? null;
 		$_SERVER['HTTP_X_CYBERMAPS_DIAGNOSTIC'] = $probe['args']['headers']['X-Cybermaps-Diagnostic'];

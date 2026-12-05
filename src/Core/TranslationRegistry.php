@@ -101,6 +101,78 @@ class TranslationRegistry {
 	}
 
 	/**
+	 * Read the complete current membership of one typed translation group.
+	 *
+	 * A member with an invalid language still participates in authorization.
+	 * Its normalized language is returned as an empty string.
+	 *
+	 * @param int    $group_id    Translation group ID.
+	 * @param string $object_type Item type.
+	 * @return array<int,array{blog_id:int,object_id:int,language_code:string}>
+	 */
+	public function get_group_members_fresh( int $group_id, string $object_type = 'post' ): array {
+		$object_type = $this->translation_type( $object_type );
+		if ( $group_id < 1 || '' === $object_type ) {
+			return array();
+		}
+
+		global $wpdb;
+		$table = $wpdb->base_prefix . 'cybermaps_translations';
+		$rows  = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT site_id, item_id, lang_code
+				FROM %i
+				WHERE group_id = %d
+					AND item_type = %s
+					AND site_id > 0
+					AND item_id > 0
+				ORDER BY id ASC',
+				$table,
+				$group_id,
+				$object_type
+			),
+			ARRAY_A
+		);
+		if ( ! is_array( $rows ) || ! empty( $wpdb->last_error ) ) {
+			return array();
+		}
+
+		$members = array();
+		foreach ( $rows as $row ) {
+			$member = $this->normalized_group_member( $row );
+			if ( null !== $member ) {
+				$members[] = $member;
+			}
+		}
+
+		return $members;
+	}
+
+	/**
+	 * Normalize one authoritative member row to the security-check shape.
+	 *
+	 * @param mixed $row Database row.
+	 * @return array{blog_id:int,object_id:int,language_code:string}|null
+	 */
+	private function normalized_group_member( mixed $row ): ?array {
+		$row = is_object( $row ) ? get_object_vars( $row ) : $row;
+		if ( ! is_array( $row ) ) {
+			return null;
+		}
+
+		$member = array(
+			'blog_id'       => $this->positive_scalar( $row['site_id'] ?? 0 ),
+			'object_id'     => $this->positive_scalar( $row['item_id'] ?? 0 ),
+			'language_code' => TranslationHelper::normalize_hreflang( $row['lang_code'] ?? '' ),
+		);
+		if ( $member['blog_id'] < 1 || $member['object_id'] < 1 ) {
+			return null;
+		}
+
+		return $member;
+	}
+
+	/**
 	 * Update or create a translation relationship.
 	 *
 	 * @param int    $group_id Group ID. If 0, a new group will be created or an existing one found.

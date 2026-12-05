@@ -31,18 +31,42 @@ final class VarnishAdapter implements AdapterInterface {
 	 * @return array{enabled_for_probe:bool,configured:bool,valid:bool}
 	 */
 	public function configuration_status(): array {
-		$event    = array(
-			'reason'     => 'configuration_status',
-			'diagnostic' => true,
-			'urls'       => array(),
-		);
-		$endpoint = $this->endpoint( $event );
-		$token    = $this->token( $event );
+		$snapshot = $this->diagnostic_snapshot();
 		return array(
-			'enabled_for_probe' => $this->is_enabled( $event ),
-			'configured'        => '' !== $endpoint || '' !== $token,
-			'valid'             => '' !== $endpoint && '' !== $token && $this->is_allowed_endpoint( $endpoint, $event ),
+			'enabled_for_probe' => $snapshot['enabled_for_probe'],
+			'configured'        => $snapshot['configured'],
+			'valid'             => $snapshot['valid'],
 		);
+	}
+
+	/**
+	 * Evaluate every diagnostic filter once for one consistent read-only snapshot.
+	 *
+	 * @return array{enabled_for_probe:bool,configured:bool,valid:bool,transport_security:string}
+	 */
+	public function diagnostic_snapshot(): array {
+		$event              = $this->diagnostic_event();
+		$enabled_for_probe  = $this->is_enabled( $event );
+		$endpoint           = $this->endpoint( $event );
+		$token              = $this->token( $event );
+		$transport_security = $this->endpoint_transport_security( $endpoint, $event );
+		return array(
+			'enabled_for_probe'  => $enabled_for_probe,
+			'configured'         => '' !== $endpoint || '' !== $token,
+			'valid'              => '' !== $endpoint && '' !== $token && 'invalid' !== $transport_security,
+			'transport_security' => $transport_security,
+		);
+	}
+
+	/**
+	 * Classify the configured endpoint transport without sending a PURGE request.
+	 * The classified context is the same bounded diagnostic context used by
+	 * configuration_status(); no URL, credential, or token is exposed.
+	 *
+	 * @return string 'https', 'loopback_http', 'insecure_http', or 'invalid'.
+	 */
+	public function transport_security(): string {
+		return $this->diagnostic_snapshot()['transport_security'];
 	}
 
 	/**
@@ -210,27 +234,101 @@ final class VarnishAdapter implements AdapterInterface {
 	 * @param array<string,mixed> $event Invalidation event.
 	 */
 	private function is_allowed_endpoint( string $endpoint, array $event ): bool {
-		$parts = wp_parse_url( $endpoint );
-		if (
-			! is_array( $parts )
-			|| ! isset( $parts['scheme'], $parts['host'] )
-			|| ! in_array( strtolower( (string) $parts['scheme'] ), array( 'http', 'https' ), true )
-			|| isset( $parts['user'] )
-			|| isset( $parts['pass'] )
-			|| isset( $parts['query'] )
-			|| isset( $parts['fragment'] )
-		) {
-			return false;
+		return 'invalid' !== $this->endpoint_transport_security( $endpoint, $event );
+	}
+
+	/**
+	 * HTTPS is required for non-loopback transport unless an explicitly filtered
+	 * private-network opt-in applies. Loopback HTTP remains permitted because it
+	 * does not leave the local host.
+	 *
+	 * @param array<string,mixed> $event Invalidation or bounded diagnostic event.
+	 */
+	private function endpoint_transport_security( string $endpoint, array $event ): string {
+		$parts = $this->valid_endpoint_parts( $endpoint );
+		if ( null === $parts ) {
+			return 'invalid';
 		}
 
-		$host    = strtolower( (string) $parts['host'] );
-		$origin  = wp_parse_url( home_url( '/' ) );
-		$same    = is_array( $origin ) && isset( $origin['host'] ) && 0 === strcasecmp( $host, (string) $origin['host'] );
+		$host = self::normalize_host( (string) $parts['host'] );
+		if ( ! $this->is_allowed_host( $host, $event ) ) {
+			return 'invalid';
+		}
+		if ( 'https' === strtolower( (string) $parts['scheme'] ) ) {
+			return 'https';
+		}
+		if ( self::is_loopback_host( $host ) ) {
+			return 'loopback_http';
+		}
+
+		$allow_insecure = apply_filters( 'cybermaps_varnish_allow_insecure_http', false, $endpoint, $event );
+		return true === $allow_insecure ? 'insecure_http' : 'invalid';
+	}
+
+	/** @return array<string,mixed>|null */
+	private function valid_endpoint_parts( string $endpoint ): ?array {
+		$parts = wp_parse_url( $endpoint );
+		if ( ! is_array( $parts ) || ! isset( $parts['scheme'], $parts['host'] ) ) {
+			return null;
+		}
+		if ( ! in_array( strtolower( (string) $parts['scheme'] ), array( 'http', 'https' ), true ) ) {
+			return null;
+		}
+		foreach ( array( 'user', 'pass', 'query', 'fragment' ) as $key ) {
+			if ( isset( $parts[ $key ] ) ) {
+				return null;
+			}
+		}
+
+		return $parts;
+	}
+
+	/** @param array<string,mixed> $event Invalidation or bounded diagnostic event. */
+	private function is_allowed_host( string $host, array $event ): bool {
+		if ( self::is_loopback_host( $host ) ) {
+			return true;
+		}
+
+		$origin = wp_parse_url( home_url( '/' ) );
+		if ( is_array( $origin ) && isset( $origin['host'] ) && 0 === strcasecmp( $host, self::normalize_host( (string) $origin['host'] ) ) ) {
+			return true;
+		}
+
+		return in_array( $host, $this->allowed_hosts( $event ), true );
+	}
+
+	/** @param array<string,mixed> $event Invalidation or bounded diagnostic event. @return string[] */
+	private function allowed_hosts( array $event ): array {
 		$allowed = apply_filters( 'cybermaps_varnish_purge_hosts', array(), $event );
 		$allowed = is_array( $allowed ) ? $allowed : array();
-		$allowed = array_map( static fn( mixed $value ): string => strtolower( trim( is_scalar( $value ) ? (string) $value : '' ) ), $allowed );
 
-		return $same || in_array( $host, $allowed, true );
+		return array_map(
+			static fn( mixed $value ): string => self::normalize_host( is_scalar( $value ) ? (string) $value : '' ),
+			$allowed
+		);
+	}
+
+	private static function is_loopback_host( string $host ): bool {
+		return in_array( self::normalize_host( $host ), array( 'localhost', '127.0.0.1', '::1' ), true );
+	}
+
+	private static function normalize_host( string $host ): string {
+		$host = strtolower( trim( $host ) );
+		if ( str_starts_with( $host, '[' ) && str_ends_with( $host, ']' ) ) {
+			$unbracketed = substr( $host, 1, -1 );
+			return false !== filter_var( $unbracketed, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ? $unbracketed : $host;
+		}
+
+		return $host;
+	}
+
+	/** @return array<string,mixed> */
+	private function diagnostic_event(): array {
+		return array(
+			'reason'     => 'configuration_status',
+			'diagnostic' => true,
+			'urls'       => array(),
+		);
 	}
 
 	private function target_for_public_url( string $endpoint, string $public_url ): string {

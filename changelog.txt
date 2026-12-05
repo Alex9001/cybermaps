@@ -1,6 +1,16 @@
 Cybermaps release history
 =========================
 
+8.1.3
+-----
+* Pin canonical publication roots per lease, revalidate paths at write/delete sinks, and bound static ownership file reads across StaticBridge, ManagedHtaccess, and WellKnownRoutingBridge.
+* Require HTTPS by default for non-loopback Varnish PURGE endpoints while preserving loopback HTTP and adding an explicit `cybermaps_varnish_allow_insecure_http` opt-in filter with redacted System Status visibility.
+* Enforce cross-site member edit authorization, target-group existence, and duplicate-language checks for multisite translation groups while preserving unchanged classic-editor saves.
+* Enforce stronger newly saved private REST API secrets (24–128 printable ASCII characters with entropy and pattern checks), stop pre-filling secrets in settings HTML, add confirmed server-side secret rotation, and preserve existing or backup-imported secrets with redacted warnings.
+* Fence REST site-briefing and JSON Feed generation against concurrent publication-state changes, scope well-known edge invalidation waits with a bounded fail-safe deadline, and advance per-mutation generation epochs across repeated indexability changes.
+* Bound diagnostic HTTP probe response sizes and redirects in IndexNow, WellKnownRoutingBridge, and SitemapStatus.
+* Replace the daily Cloudflare OAuth relay cap with an active-lease concurrency limiter and exclude standalone relay infrastructure from WordPress distribution archives.
+
 8.1.2
 -----
 * Withdraw previously published origin representations after a public page becomes private or password-protected. Thanks to PeepSo for flagging that a cached export could still serve the withdrawn text.
@@ -717,6 +727,9 @@ Changelog entries
 
 Upgrade notices
 ---------------
+
+= 8.0.3 =
+Preserves caller output buffers.
 
 = 8.0.2 =
 Ownership migrates in batches. Review file conflicts and incomplete reports. Restart pending Cloudflare authorization.

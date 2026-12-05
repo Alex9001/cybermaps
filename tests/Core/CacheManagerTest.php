@@ -442,6 +442,35 @@ final class CacheManagerTest extends \WP_UnitTestCase {
 		$this->assertFalse( $found );
 	}
 
+	public function test_forced_invalidation_advances_every_same_request_epoch(): void {
+		$events             = array();
+		$previous_callbacks = $GLOBALS['cybermaps_mock_action_callbacks'] ?? array();
+		$GLOBALS['cybermaps_mock_action_callbacks']['cybermaps_cache_family_invalidated'][] = static function ( mixed ...$args ) use ( &$events ): void {
+			$events[] = $args;
+		};
+
+		try {
+			CacheManager::clear_family( 'discovery' );
+			$first = CacheManager::get_generation( 'discovery', true );
+			CacheManager::clear_family( 'discovery' );
+			$this->assertSame( $first, CacheManager::get_generation( 'discovery', true ) );
+
+			CacheManager::clear_family( 'discovery', true, true );
+			$second = CacheManager::get_generation( 'discovery', true );
+			CacheManager::clear_family( 'discovery', true );
+			$third = CacheManager::get_generation( 'discovery', true );
+
+			$this->assertSame( $first + 1, $second );
+			$this->assertSame( $second + 1, $third );
+			$this->assertCount( 3, $events );
+			$this->assertSame( array( 'discovery', $first, false ), $events[0] );
+			$this->assertSame( array( 'discovery', $second, true ), $events[1] );
+			$this->assertSame( array( 'discovery', $third, false ), $events[2] );
+		} finally {
+			$GLOBALS['cybermaps_mock_action_callbacks'] = $previous_callbacks;
+		}
+	}
+
 	public function test_set_removes_legacy_value_when_invalidation_interleaves_with_write(): void {
 		$key = 'cybermaps_dynamic_interleaved';
 		$GLOBALS['cybermaps_mock_set_transient_observer'] = static function ( string $transient, $value, int $ttl, string $stage ) use ( $key ): void {

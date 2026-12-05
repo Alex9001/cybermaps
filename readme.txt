@@ -3,7 +3,7 @@ Contributors: oreshkin
 Tags: sitemap, llms-txt, technical-seo, content-audit, indexnow
 Requires at least: 7.1
 Tested up to: 7.1
-Stable tag: 8.1.2
+Stable tag: 8.1.3
 Requires PHP: 8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -90,7 +90,7 @@ Use the [WordPress.org support forum](https://wordpress.org/support/plugin/cyber
 
 = Source Code =
 
-https://github.com/Alex9001/cybermaps/tree/v8.1.2
+https://github.com/Alex9001/cybermaps/tree/v8.1.3
 JS/CSS: assets/; setup-wizard.js uses wp.element. No compilation.
 Build: composer install; bash bin/package-candidate.sh.
 
@@ -136,6 +136,12 @@ Uninstall retains data unless cleanup is enabled.
 
 == Changelog ==
 
+= 8.1.3 =
+* Harden static-file containment, bounded ownership reads, and diagnostic HTTP response bounds.
+* Fence cached site briefings, JSON Feed responses, and well-known edge invalidation against stale state.
+* Require HTTPS by default for non-loopback Varnish endpoints, with an explicit opt-in filter for private HTTP networks.
+* Enforce cross-site edit authorization for multisite translation groups and stronger REST API secrets with server-side rotation.
+
 = 8.1.2 =
 * Withdraw content from origin publications when a public page becomes private or password-protected. Thanks to PeepSo for flagging that a cached export could still serve the withdrawn text.
 
@@ -153,12 +159,12 @@ Uninstall retains data unless cleanup is enabled.
 = 8.0.4 =
 * Condition Core sitemap replacement on XML ownership.
 
-= 8.0.3 =
-* Fix sitemap/report buffers.
-
 Full release history and archived upgrade notices: `changelog.txt`.
 
 == Upgrade Notice ==
+
+= 8.1.3 =
+Security hardening for static files, cached discovery responses, multisite translations, REST API secrets, and Varnish endpoints. Existing secrets keep working; non-loopback Varnish HTTP requires HTTPS or the opt-in filter.
 
 = 8.1.2 =
 Improves withdrawal of previously published content in Full publication cache mode. Purge separate page and CDN caches.
@@ -172,6 +178,3 @@ Stable release. Existing settings are retained; GitHub issue reporting remains a
 
 = 8.0.4 =
 XML management switch added; defaults stay enabled.
-
-= 8.0.3 =
-Preserves caller output buffers.

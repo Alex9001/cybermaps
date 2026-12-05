@@ -239,12 +239,15 @@ final class SystemStatusCollector {
 	}
 
 	private static function varnish_item(): array {
-		$config = ( new VarnishAdapter() )->configuration_status();
+		$config = ( new VarnishAdapter() )->diagnostic_snapshot();
 		if ( ! $config['enabled_for_probe'] ) {
 			return self::item( 'varnish', 'Varnish', $config['configured'] ? __( 'Configuration found', 'cybermaps' ) : __( 'Not configured', 'cybermaps' ), __( 'Not enabled for diagnostic context', 'cybermaps' ), 'not_applicable', __( 'The opt-in policy did not enable this diagnostic context. Eligibility is evaluated separately for each invalidation event; no PURGE was sent.', 'cybermaps' ) );
 		}
 		if ( ! $config['valid'] ) {
-			return self::item( 'varnish', 'Varnish', __( 'Opt-in found', 'cybermaps' ), __( 'Configuration incomplete or invalid', 'cybermaps' ), 'attention', __( 'Provide an allowed PURGE endpoint and a secret. This read-only check sends no PURGE request.', 'cybermaps' ) );
+			return self::item( 'varnish', 'Varnish', __( 'Opt-in found', 'cybermaps' ), __( 'Configuration incomplete or invalid', 'cybermaps' ), 'attention', __( 'Provide an allowed HTTPS PURGE endpoint or a loopback HTTP endpoint, together with a secret. Non-loopback cleartext HTTP requires the explicit insecure-transport opt-in. This read-only check sends no PURGE request.', 'cybermaps' ) );
+		}
+		if ( 'insecure_http' === $config['transport_security'] ) {
+			return self::item( 'varnish', 'Varnish', __( 'Configured', 'cybermaps' ), __( 'Insecure HTTP opt-in', 'cybermaps' ), 'attention', __( 'Non-loopback cleartext HTTP is explicitly opted in for the Varnish PURGE endpoint. Use HTTPS or a loopback HTTP endpoint instead. The endpoint and secret are intentionally not shown; this read-only check sends no PURGE request.', 'cybermaps' ) );
 		}
 		return self::item( 'varnish', 'Varnish', __( 'Configured', 'cybermaps' ), __( 'Enabled for diagnostic context', 'cybermaps' ), 'available', __( 'Configuration passed the read-only check. Enablement and target eligibility are checked for every invalidation event; delivery has not been tested.', 'cybermaps' ) );
 	}

@@ -144,20 +144,30 @@ final class IndexabilityInvalidatorTest extends \WP_UnitTestCase {
 		$this->assertArrayHasKey( 'cybermaps_bg_sync_static_files', $GLOBALS['cybermaps_mock_scheduled'] );
 	}
 
-	public function test_content_meta_invalidates_and_schedules_full_static_mode_once(): void {
+	public function test_content_meta_advances_every_generation_and_queues_one_static_sync(): void {
 		$GLOBALS['cybermaps_mock_options']['cybermaps_settings']['static_engine_mode'] = 'all';
 		$this->seed_caches();
 		$invalidator = new IndexabilityInvalidator();
+		$before      = $this->family_generations();
 
 		$invalidator->on_post_meta( 1, 20, '_cybermaps_media_audit', array() );
-		$generation = get_option( 'cybermaps_static_generation', 0 );
+		$this->assertSame( array_map( static fn( int $generation ): int => $generation + 1, $before ), $this->family_generations() );
+		$this->assertSame( 1, get_option( 'cybermaps_static_generation', 0 ) );
+		$scheduled = $GLOBALS['cybermaps_mock_scheduled'];
 		$invalidator->on_post_meta( 2, 21, '_cybermaps_intent_override', 'transactional' );
 
-		$this->assertSame( 1, $generation );
-		$this->assertSame( $generation, get_option( 'cybermaps_static_generation', 0 ) );
+		$this->assertSame( 2, get_option( 'cybermaps_static_generation', 0 ) );
+		$this->assertSame( array_map( static fn( int $generation ): int => $generation + 2, $before ), $this->family_generations() );
 		$this->assertArrayHasKey( 'cybermaps_bg_sync_static_files', $GLOBALS['cybermaps_mock_scheduled'] );
 		$this->assertArrayHasKey( 'cybermaps_bg_build_sitemap_occupancy', $GLOBALS['cybermaps_mock_scheduled'] );
-		$this->assertCount( 2, $GLOBALS['cybermaps_mock_scheduled'] );
+		$this->assertSame( $scheduled, $GLOBALS['cybermaps_mock_scheduled'] );
+	}
+
+	private function family_generations(): array {
+		return array_map(
+			static fn( string $family ): int => CacheManager::get_generation( $family, true ),
+			array( 'sitemap', 'discovery', 'chunks' )
+		);
 	}
 
 	public function test_global_change_still_syncs_well_known_after_content_invalidation(): void {
@@ -186,7 +196,7 @@ final class IndexabilityInvalidatorTest extends \WP_UnitTestCase {
 					self::assertFalse( CacheManager::get( 'publication', 'discovery', $found ) );
 					self::assertFalse( $found );
 					$invalidator->$method();
-					self::assertSame( $before + 1, CacheManager::get_generation( 'discovery', true ) );
+					self::assertSame( $before + 2, CacheManager::get_generation( 'discovery', true ) );
 				} finally {
 					restore_current_blog();
 				}

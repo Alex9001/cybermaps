@@ -61,3 +61,27 @@ post eligibility. Conditional response handling checks the applicable family
 generation before accepting a validator. The withdrawal regression covers
 private and password-protected posts, queued and failed writes, an independent
 family change and a retained, administrator-edited legacy file.
+
+### Security hardening review for 8.1.3
+
+All 217 reviewed scopes retain their exact annotation-blind finding sets,
+request-superglobal lists, and suppression sets; no new PHPCS suppressions or
+direct filesystem I/O calls were added. Thirty-three entries changed only their
+containing file hashes because unrelated methods in those files were hardened
+(bounded diagnostic HTTP probes, REST briefing and JSON Feed generation fences,
+`well_known` edge invalidation and per-mutation generation epochs, sink-level
+filesystem revalidation and bounded `WP_Filesystem` ownership reads, Varnish
+HTTPS-by-default transport validation, and private REST `api_secret` strength
+and redacted rotation controls).
+
+Four reviewed function bodies changed after line-by-line inspection:
+`InternationalPanel::save_meta_box_data` now forwards the escaped actionable
+failure message and `absint()` status to `wp_die()` while retaining its prior
+nonce/capability gate and adding cross-site group-member authorization;
+`SettingsAjax::require_post_request` tightened `$_SERVER['REQUEST_METHOD']`
+validation with `is_string()` and also guards `ajax_rotate_api_secret` (POST,
+`manage_options`, nonce, CAS write, and `no-store` one-time secret response);
+`Plugin::run` registers `cybermaps_cache_family_invalidated` with three
+accepted arguments without changing its framing-header selector; and
+`Orchestrator::handle_regeneration` passes explicit `( 'discovery', true, true )`
+to `CacheManager::clear_family()` after its existing authorization checks.

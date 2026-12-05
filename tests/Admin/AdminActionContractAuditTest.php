@@ -36,6 +36,7 @@ final class AdminActionContractAuditTest extends TestCase {
 			'network_admin_edit_cybermaps_save_network_settings' => 'src/Admin/NetworkSettings.php',
 			'wp_ajax_cybermaps_preview_config'             => 'assets/js/admin-command-center.js',
 			'wp_ajax_cybermaps_import_config'              => 'assets/js/admin-command-center.js',
+			'wp_ajax_cybermaps_rotate_api_secret'          => 'src/Admin/Settings/Fields/FieldRenderer.php',
 			'wp_ajax_cybermaps_get_sync_stats'             => 'assets/js/media-auditor.js',
 			'wp_ajax_cybermaps_process_sync_batch'         => 'assets/js/media-auditor.js',
 			'wp_ajax_cybermaps_scan_blueprint'             => 'assets/js/discovery-matrix-svg.js',

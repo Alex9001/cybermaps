@@ -476,7 +476,7 @@ class Orchestrator {
 		// 1. Clear every publication cache only after authorization succeeds.
 		$this->clear_sitemap_cache();
 		$this->invalidate_occupancy();
-		\Cybermaps\Core\CacheManager::clear_family( 'discovery' );
+		\Cybermaps\Core\CacheManager::clear_family( 'discovery', true, true );
 		\Cybermaps\Core\CacheManager::clear_family( 'chunks' );
 
 		// 2. Flush rewrite rules

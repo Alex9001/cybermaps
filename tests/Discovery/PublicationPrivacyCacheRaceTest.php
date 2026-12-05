@@ -7,6 +7,10 @@ use Cybermaps\Core\BuildUnavailableException;
 use Cybermaps\Core\CacheManager;
 use Cybermaps\Discovery\AIContentSelector;
 use Cybermaps\Discovery\Updates;
+use Cybermaps\SEO\IndexabilityDecision;
+use Cybermaps\SEO\IndexabilityInvalidator;
+use Cybermaps\SEO\PublicationEligibility;
+use Cybermaps\SEO\SeoContext;
 
 /** Interleave real cache invalidation with bounded production query adapters. */
 final class PublicationPrivacyCacheRaceTest extends \WP_UnitTestCase {
@@ -106,6 +110,34 @@ final class PublicationPrivacyCacheRaceTest extends \WP_UnitTestCase {
 		$GLOBALS['cybermaps_mock_posts'][1]->post_password = 'protected';
 		CacheManager::clear_family( 'discovery' );
 		$this->assertSame( array( 2, 3 ), array_column( $selector->get_posts(), 'ID' ) );
+	}
+
+	public function test_interleaved_privacy_writes_reject_the_intermediate_build(): void {
+		$invalidator = new IndexabilityInvalidator();
+		update_post_meta( 1, '_cybermaps_exclude_sitemap', '1' );
+		$invalidator->on_post_meta( 1, 1, '_cybermaps_exclude_sitemap', '1' );
+		$captured_generation = CacheManager::get_generation( 'discovery', true );
+		$observed_decisions  = array();
+		$GLOBALS['cybermaps_mock_filter_callbacks']['cybermaps_publication_eligibility'][] = static function ( IndexabilityDecision $decision, SeoContext $context, string $channel ) use ( $invalidator, &$observed_decisions ): IndexabilityDecision {
+			if ( PublicationEligibility::AI !== $channel || 1 !== $context->object_id ) {
+				return $decision;
+			}
+			$observed_decisions[] = $decision->indexable;
+			if ( array( true ) === $observed_decisions ) {
+				update_post_meta( 1, '_cybermaps_exclude_ai', '1' );
+				$invalidator->on_post_meta( 2, 1, '_cybermaps_exclude_ai', '1' );
+			}
+			return $decision;
+		};
+
+		$selected = ( new AIContentSelector() )->get_posts();
+
+		$this->assertSame( array( true, false ), $observed_decisions );
+		$this->assertCount( 2, $GLOBALS['cybermaps_mock_get_posts_args'] );
+		$this->assertSame( array( 2, 3 ), array_column( $selected, 'ID' ) );
+		$this->assertSame( $captured_generation + 1, CacheManager::get_generation( 'discovery', true ) );
+		$this->assertSame( array( 2, 3 ), CacheManager::get( 'cybermaps_ai_publication_inventory', 'discovery', $found ) );
+		$this->assertTrue( $found );
 	}
 
 	public function test_updates_build_privacy_change_never_returns_or_replays_old_entries(): void {

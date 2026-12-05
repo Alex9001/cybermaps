@@ -102,6 +102,31 @@ class StaticBridgeTest extends \WP_UnitTestCase {
 		$this->assertFileDoesNotExist( $path );
 	}
 
+	public function test_aliased_shared_root_supports_zero_byte_compatibility_and_full_llms_files(): void {
+		$root  = ABSPATH . 'shared-root';
+		$alias = ABSPATH . 'root-alias';
+		WP_Filesystem();
+		global $wp_filesystem;
+		$wp_filesystem->mkdir( $root );
+		chmod( $root, 0775 );
+		symlink( $root, $alias );
+		$GLOBALS['cybermaps_mock_filter_callbacks']['cybermaps_static_publication_root'] = array( static fn() => $alias );
+		$bridge = \Cybermaps\Discovery\StaticBridge::get_instance();
+		try {
+			self::assertTrue( $bridge->write_file( 'ai.json', '' ) );
+			self::assertSame( $root . '/ai.json', $bridge->get_file_path( 'ai.json' ) );
+			self::assertTrue( $bridge->write_file( 'ai.json', '{}' ) );
+			self::assertSame( '{}', $wp_filesystem->get_contents( $root . '/ai.json' ) );
+			$body = str_repeat( 'x', 16 * 1024 * 1024 + 1 );
+			self::assertTrue( $bridge->write_file( 'llms-full.txt', $body ) );
+			self::assertSame( $body, $bridge->read_current_publication( 'llms-full.txt' ) );
+		} finally {
+			unset( $GLOBALS['cybermaps_mock_filter_callbacks']['cybermaps_static_publication_root'] );
+			wp_delete_file( $alias );
+			$wp_filesystem->delete( $root, true, 'd' );
+		}
+	}
+
 	public function test_ownership_revision_changes_only_when_inventory_is_persisted(): void {
 		$bridge   = \Cybermaps\Discovery\StaticBridge::get_instance();
 		$filename = 'test-static-revision.txt';

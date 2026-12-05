@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Cybermaps\Tests\Discovery;
 
 use Cybermaps\Content\VisibleTextExtractor;
+use Cybermaps\Core\BuildUnavailableException;
+use Cybermaps\Core\CacheManager;
 use Cybermaps\Discovery\LLMS;
 use Cybermaps\Discovery\LLMSTLDR;
 use Cybermaps\Discovery\LLMSTLDR\LLMSTLDRGenerator;
@@ -15,6 +17,7 @@ final class LLMSTLDRTest extends TestCase {
 	protected function setUp(): void {
 		global $cybermaps_mock_posts, $cybermaps_mock_post_meta, $cybermaps_mock_transients, $cybermaps_mock_options;
 
+		\cybermaps_mock_reset_cache_runtime();
 		$cybermaps_mock_posts      = array();
 		$cybermaps_mock_post_meta  = array();
 		$cybermaps_mock_transients = array();
@@ -38,6 +41,12 @@ final class LLMSTLDRTest extends TestCase {
 			),
 		);
 		$GLOBALS['cybermaps_mock_post_types'] = array( 'post', 'page', 'attachment' );
+	}
+
+	protected function tearDown(): void {
+		unset( $GLOBALS['cybermaps_mock_get_posts_callback'], $GLOBALS['cybermaps_mock_get_transient_observer'] );
+		\cybermaps_mock_reset_cache_runtime();
+		parent::tearDown();
 	}
 
 	public function test_visible_text_is_literal_and_does_not_execute_embedded_features(): void {
@@ -162,9 +171,46 @@ final class LLMSTLDRTest extends TestCase {
 	}
 
 	public function test_get_content_uses_transient_cache(): void {
-		\Cybermaps\Core\CacheManager::put( LLMSTLDR::CACHE_KEY, "# Cached briefing\n", HOUR_IN_SECONDS, 'discovery' );
+		CacheManager::put( LLMSTLDR::CACHE_KEY, "# Cached briefing\n", HOUR_IN_SECONDS, 'discovery' );
 
 		$this->assertStringContainsString( 'Cached', ( new LLMSTLDR() )->get_content() );
+	}
+
+	public function test_generation_change_during_cached_read_rejects_the_cached_briefing(): void {
+		CacheManager::put( LLMSTLDR::CACHE_KEY, "# Cached briefing\n", HOUR_IN_SECONDS, 'discovery' );
+		$changed = false;
+		$GLOBALS['cybermaps_mock_get_transient_observer'] = static function ( string $key ) use ( &$changed ): void {
+			if ( ! $changed && str_starts_with( $key, 'v2:g' ) ) {
+				$changed = true;
+				CacheManager::clear_family( 'discovery' );
+			}
+		};
+
+		$this->expectException( BuildUnavailableException::class );
+		try {
+			( new LLMSTLDR() )->get_content();
+		} finally {
+			$this->assertTrue( $changed );
+		}
+	}
+
+	public function test_generation_change_during_producer_rejects_the_new_briefing(): void {
+		$this->install_post( 1, 'Public resource', 'Public literal content.', '2026-01-01 00:00:00' );
+		$changed = false;
+		$GLOBALS['cybermaps_mock_get_posts_callback'] = static function () use ( &$changed ): ?array {
+			if ( ! $changed ) {
+				$changed = true;
+				CacheManager::clear_family( 'discovery' );
+			}
+			return null;
+		};
+
+		$this->expectException( BuildUnavailableException::class );
+		try {
+			( new LLMSTLDR() )->get_content();
+		} finally {
+			$this->assertTrue( $changed );
+		}
 	}
 
 	public function test_large_briefing_stops_at_candidate_scan_limit_and_is_cacheable(): void {

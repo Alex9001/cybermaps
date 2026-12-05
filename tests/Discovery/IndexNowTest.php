@@ -44,6 +44,37 @@ final class IndexNowTest extends \WP_UnitTestCase {
 		$this->assertArrayHasKey( IndexNowQueue::CRON_HOOK, $GLOBALS['cybermaps_mock_scheduled'] );
 	}
 
+	public function test_remote_key_verification_caps_response_and_rejects_truncation(): void {
+		$prior_calls = $GLOBALS['cybermaps_mock_safe_remote_get_calls'] ?? null;
+		$prior_response = $GLOBALS['cybermaps_mock_safe_remote_get_response'] ?? null;
+		$prior_responses = $GLOBALS['cybermaps_mock_safe_remote_get_responses'] ?? null;
+		$GLOBALS['cybermaps_mock_safe_remote_get_calls'] = array();
+		unset( $GLOBALS['cybermaps_mock_safe_remote_get_responses'] );
+		try {
+			$GLOBALS['cybermaps_mock_safe_remote_get_response'] = array(
+				'response' => array( 'code' => 200 ),
+				'body'     => "existing-key \n",
+			);
+			$this->assertTrue( IndexNow::verify_public_key_remote( true )['success'] );
+			$this->assertSame( 'https://frontend.example/existing-key.txt', $GLOBALS['cybermaps_mock_safe_remote_get_calls'][0]['url'] );
+			$this->assertSame(
+				array( 'timeout' => 2, 'redirection' => 0, 'limit_response_size' => 1024 ),
+				$GLOBALS['cybermaps_mock_safe_remote_get_calls'][0]['args']
+			);
+			$GLOBALS['cybermaps_mock_safe_remote_get_response']['body'] = str_pad( 'existing-key', 1024 );
+			$this->assertFalse( IndexNow::verify_public_key_remote( true )['success'] );
+		} finally {
+			foreach ( array( 'calls' => $prior_calls, 'response' => $prior_response, 'responses' => $prior_responses ) as $suffix => $value ) {
+				$name = 'cybermaps_mock_safe_remote_get_' . $suffix;
+				if ( null === $value ) {
+					unset( $GLOBALS[ $name ] );
+				} else {
+					$GLOBALS[ $name ] = $value;
+				}
+			}
+		}
+	}
+
 	public function test_new_enqueues_never_postpone_an_earlier_worker(): void {
 		$queue = new IndexNowQueue();
 		$deadline = time() + 5;

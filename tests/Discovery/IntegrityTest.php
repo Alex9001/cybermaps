@@ -3,17 +3,33 @@ declare(strict_types=1);
 
 namespace Cybermaps\Tests\Discovery;
 
+use Cybermaps\Core\BuildUnavailableException;
+use Cybermaps\Core\CacheManager;
 use Cybermaps\Discovery\Integrity;
 use PHPUnit\Framework\TestCase;
 
 class IntegrityTest extends TestCase {
 	protected function setUp(): void {
+		\cybermaps_mock_reset_cache_runtime();
 		update_option(
 			'cybermaps_settings',
 			array(
 				'enable_discovery_hub' => '1',
 			)
 		);
+	}
+
+	protected function tearDown(): void {
+		\cybermaps_mock_reset_cache_runtime();
+		parent::tearDown();
+	}
+
+	public function test_stale_discovery_generation_is_rejected_before_publication_headers(): void {
+		$generation = CacheManager::get_generation( 'discovery', true );
+		CacheManager::clear_family( 'discovery' );
+
+		$this->expectException( BuildUnavailableException::class );
+		Integrity::send_headers( '{}', 60, null, $generation );
 	}
 
 	public function test_is_hub_enabled_when_on(): void {

@@ -500,7 +500,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only admin workspace selection."
         ],
-        "file_code_sha256": "e5bf999564172eb8d1999e7c4880f86b10ac804f3903ef82409d3cbf4e83ee52",
+        "file_code_sha256": "6d4d099c99053adc567f2e8c24e168a7cdd52ba3efcf54bc6b0b2a332ddb148a",
         "code_sha256": "215b4592085c95efc2eb6808060e5c4a44701720555b135129eda967d378ab9f",
         "findings": {
           "WordPress.Security.NonceVerification.Recommended:WARNING": 3
@@ -564,7 +564,7 @@
         "code_sha256": "085da1d032363a87a41088cd07e284f6c20cc9abb69c3ce1839c2483bfeeb8e9",
         "findings": {}
       },
-      "rationale": "Private helper is reached only after ajax_search exact method and manage_options checks and itself invokes check_ajax_referer before any POST access. Raw query is string and at most200 slashed bytes before wp_unslash/sanitize_text_field. Raw cursor string is at most18bytes; sanitized projection must strictly equal the original before parse_cursor accepts only1–18digits. No punctuation/backslash normalization can turn rejected raw input into a valid cursor. IdentityPageSelectorTest actual-handler subprocess uses faithful stripslashes and checks raw201bytes reducing after unslash, cursor punctuation/escape/arrays/bounds and successful edges. Authentication is simulated; this is no native request/SQL proof. No new input suppression.",
+      "rationale": "Private helper is reached only after ajax_search exact method and manage_options checks and itself invokes check_ajax_referer before any POST access. Raw query is string and at most200 slashed bytes before wp_unslash/sanitize_text_field. Raw cursor string is at most18bytes; sanitized projection must strictly equal the original before parse_cursor accepts only1\u201318digits. No punctuation/backslash normalization can turn rejected raw input into a valid cursor. IdentityPageSelectorTest actual-handler subprocess uses faithful stripslashes and checks raw201bytes reducing after unslash, cursor punctuation/escape/arrays/bounds and successful edges. Authentication is simulated; this is no native request/SQL proof. No new input suppression.",
       "tests": [
         "tests/Admin/RequestInputBoundaryTest.php",
         "tests/Admin/IdentityPageSelectorTest.php",
@@ -582,13 +582,13 @@
         "suppressions": [
           "// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified by save_settings_if_allowed()."
         ],
-        "file_code_sha256": "395bdf5bf304c117c33e95440bce0568d2e86420ed45942e0455beb0f8f8013e",
-        "code_sha256": "48b5f586ab6074dce496fb6c49e282b30cfb89cb7b04728bcfb0393166fc834b",
+        "file_code_sha256": "5dccf817b1c9f95cd5a00837815fb766f428cdb585aef70cec7811a09e1c6f14",
+        "code_sha256": "db89da660e6a49b7c3ad34fc69fc2a34696f7513d7f48d1062b12835d916318d",
         "findings": {
           "WordPress.Security.NonceVerification.Missing:ERROR": 12
         }
       },
-      "rationale": "Classic trusted save_post hook delegates nonce, edit_post, revision/autosave, public type and integration opt-in checks before action selectors. Scalar values are unslashed/sanitized and fixed priority dispatches bounded registry work. Fresh metadata cache eviction/read-error/desired-state verification accepts legitimate noops and rejects failed state. Unlink verifies pause first and retains it after failed deletion; assign/create retains saved relationship if resume fails. REST has separate native authenticated POST, enum/ID schema and per-post edit capability. Partial outcomes return truthful REST400/classic500 and UI displays server error. InternationalPanelTest plus isolated14case fixture prove modeled success/noop/read/write/partial outcomes; other capability/nonce/revision/type denial checks are source assertions, not native metadata concurrency or complete runtime denial proof.",
+      "rationale": "Classic trusted save_post hook delegates nonce, edit_post, revision/autosave, public type and integration opt-in checks before action selectors. Scalar values are unslashed/sanitized and fixed priority dispatches bounded registry work. Fresh metadata cache eviction/read-error/desired-state verification accepts legitimate noops and rejects failed state. Unlink verifies pause first and retains it after failed deletion; assign/create retains saved relationship if resume fails. REST has separate native authenticated POST, enum/ID schema and per-post edit capability. Partial outcomes return truthful REST400/classic500 and UI displays server error. InternationalPanelTest plus isolated14case fixture prove modeled success/noop/read/write/partial outcomes; other capability/nonce/revision/type denial checks are source assertions, not native metadata concurrency or complete runtime denial proof. Security hardening review: save_meta_box_data now forwards the escaped actionable relationship failure message and absint status (403/404/400/500) to wp_die; apply_relationship_action enforces create=0, target-group existence, per-member cross-site edit authorization (or manage_network), unchanged classic-save preservation, and normalized language uniqueness using fresh uncapped prepared queries.",
       "tests": [
         "tests/Admin/InternationalPanelTest.php",
         "tests/Admin/fixtures/translation-persistence.php"
@@ -602,7 +602,7 @@
           "$_POST"
         ],
         "suppressions": [],
-        "file_code_sha256": "395bdf5bf304c117c33e95440bce0568d2e86420ed45942e0455beb0f8f8013e",
+        "file_code_sha256": "5dccf817b1c9f95cd5a00837815fb766f428cdb585aef70cec7811a09e1c6f14",
         "code_sha256": "ce203fb3bc6dcc0207641fca8b7634a95dd60baa4672798b6da255c4c766bebc",
         "findings": {}
       },
@@ -886,7 +886,7 @@
         "suppressions": [
           "// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Validation diagnostics are JSON-encoded for the authenticated admin response; React owns the eventual text output boundary."
         ],
-        "file_code_sha256": "a8367e2f03e24999f178307e16b869ba1e3a503afdca3f2aa33d3c468c5b9010",
+        "file_code_sha256": "2637a0451175ad5c04c54220458e19acea3b95021768561e3d0dec5c4ff6216e",
         "code_sha256": "7fab5cda856306704a6646b1d286e09370dec27534d0edbceef652b56d7a024e",
         "findings": {
           "WordPress.Security.EscapeOutput.ExceptionNotEscaped:ERROR": 1
@@ -908,7 +908,7 @@
         "suppressions": [
           "// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The template is an internal translated string supplied by the import parser, and the JSON error detail is escaped here."
         ],
-        "file_code_sha256": "a8367e2f03e24999f178307e16b869ba1e3a503afdca3f2aa33d3c468c5b9010",
+        "file_code_sha256": "2637a0451175ad5c04c54220458e19acea3b95021768561e3d0dec5c4ff6216e",
         "code_sha256": "64753302a1f2adbfdeb047575edb0459c1a85b10b928581d771069988a31386a",
         "findings": {
           "WordPress.Security.EscapeOutput.ExceptionNotEscaped:ERROR": 1
@@ -930,7 +930,7 @@
         "suppressions": [
           "// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Exception text is not HTML output."
         ],
-        "file_code_sha256": "a8367e2f03e24999f178307e16b869ba1e3a503afdca3f2aa33d3c468c5b9010",
+        "file_code_sha256": "2637a0451175ad5c04c54220458e19acea3b95021768561e3d0dec5c4ff6216e",
         "code_sha256": "142fb2b55a3ea182c7dc5a24e90ee9cdf992ef60ff1065397d603035f43f7704",
         "findings": {
           "WordPress.Security.EscapeOutput.ExceptionNotEscaped:ERROR": 1
@@ -952,7 +952,7 @@
         "suppressions": [
           "// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Exception text is not HTML output."
         ],
-        "file_code_sha256": "a8367e2f03e24999f178307e16b869ba1e3a503afdca3f2aa33d3c468c5b9010",
+        "file_code_sha256": "2637a0451175ad5c04c54220458e19acea3b95021768561e3d0dec5c4ff6216e",
         "code_sha256": "5de8c5b0a077d0ef98a6b09070ed171f8e55b9f9811a0e346b1860628e0ef9af",
         "findings": {
           "WordPress.Security.EscapeOutput.ExceptionNotEscaped:ERROR": 1
@@ -974,7 +974,7 @@
         "suppressions": [
           "// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Exception text is not HTML output."
         ],
-        "file_code_sha256": "a8367e2f03e24999f178307e16b869ba1e3a503afdca3f2aa33d3c468c5b9010",
+        "file_code_sha256": "2637a0451175ad5c04c54220458e19acea3b95021768561e3d0dec5c4ff6216e",
         "code_sha256": "23ef8ceedf8be223ec62c510ef3277f418b08e57337da66d308912a710b41c8a",
         "findings": {
           "WordPress.Security.EscapeOutput.ExceptionNotEscaped:ERROR": 1
@@ -998,7 +998,7 @@
           "// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Previous exception is not output.",
           "// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Previous exception is not output."
         ],
-        "file_code_sha256": "a8367e2f03e24999f178307e16b869ba1e3a503afdca3f2aa33d3c468c5b9010",
+        "file_code_sha256": "2637a0451175ad5c04c54220458e19acea3b95021768561e3d0dec5c4ff6216e",
         "code_sha256": "9bedd7b18415bc1c86fb6a51d78587174edbdc1a2e623484194a3a79c8e733bc",
         "findings": {
           "WordPress.Security.EscapeOutput.ExceptionNotEscaped:ERROR": 3
@@ -1183,7 +1183,7 @@
           "$_SERVER"
         ],
         "suppressions": [],
-        "file_code_sha256": "f3de4c13a397a1aa37cf5007d855a4d184e0fa216baccb393119b8c3c360f28f",
+        "file_code_sha256": "ceadda78d1b29b675400dc08b52ca4643151bf42460ee9e411c6757799a55047",
         "code_sha256": "ca0b540363206745c5676ee256a1686c3258976655935039cc1b51e1ddf946e8",
         "findings": {}
       },
@@ -1201,7 +1201,7 @@
           "$_SERVER"
         ],
         "suppressions": [],
-        "file_code_sha256": "f3de4c13a397a1aa37cf5007d855a4d184e0fa216baccb393119b8c3c360f28f",
+        "file_code_sha256": "ceadda78d1b29b675400dc08b52ca4643151bf42460ee9e411c6757799a55047",
         "code_sha256": "fa313ade270e97294d551d5a0896d3acb1d4009953f9e1f464787cc8131a52bf",
         "findings": {}
       },
@@ -1262,7 +1262,7 @@
           "$_POST"
         ],
         "suppressions": [],
-        "file_code_sha256": "e7086cc74393cadee9563ba4d430a44b243afddb6ea198dce922695b3c286120",
+        "file_code_sha256": "0cc7f75573ea3f1627dea66844909ee3804985e9406385b91608d0a1488749eb",
         "code_sha256": "beb0d671710a5e081f84a7132aa26766944686ab3692e0d822a97e8df470f7b5",
         "findings": {}
       },
@@ -1283,7 +1283,7 @@
           "// phpcs:disable WordPress.Security.NonceVerification.Missing -- This private helper is reached only after ajax_preview_config() or ajax_import_config() verifies the cybermaps_exchange_action nonce.",
           "// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- MigrationHub validates JSON and sanitizes every imported field."
         ],
-        "file_code_sha256": "e7086cc74393cadee9563ba4d430a44b243afddb6ea198dce922695b3c286120",
+        "file_code_sha256": "0cc7f75573ea3f1627dea66844909ee3804985e9406385b91608d0a1488749eb",
         "code_sha256": "49e1c5b2970625b54722945523b464fe7c209d7b387a784fe2fc618c66513d29",
         "findings": {
           "WordPress.Security.NonceVerification.Missing:ERROR": 6
@@ -1306,7 +1306,7 @@
         "suppressions": [
           "// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified above."
         ],
-        "file_code_sha256": "e7086cc74393cadee9563ba4d430a44b243afddb6ea198dce922695b3c286120",
+        "file_code_sha256": "0cc7f75573ea3f1627dea66844909ee3804985e9406385b91608d0a1488749eb",
         "code_sha256": "f45bb072a55d63c6e2dc0f50c07a1b36fb4814f7072ffe1db4999f04d0d03854",
         "findings": {}
       },
@@ -1326,7 +1326,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.Security.NonceVerification.Missing -- ajax_import_config() verifies the exchange nonce before calling this helper."
         ],
-        "file_code_sha256": "e7086cc74393cadee9563ba4d430a44b243afddb6ea198dce922695b3c286120",
+        "file_code_sha256": "0cc7f75573ea3f1627dea66844909ee3804985e9406385b91608d0a1488749eb",
         "code_sha256": "0a34ea41632bc411fbe011eb42cb9d8c96381f48c89cb157890d29a0648a6ed2",
         "findings": {
           "WordPress.Security.NonceVerification.Missing:ERROR": 3
@@ -1346,11 +1346,11 @@
           "$_SERVER"
         ],
         "suppressions": [],
-        "file_code_sha256": "e7086cc74393cadee9563ba4d430a44b243afddb6ea198dce922695b3c286120",
-        "code_sha256": "013597ca88e6d164b14cf17d102a5d121779a23f160aa2f158abccc369728c88",
+        "file_code_sha256": "0cc7f75573ea3f1627dea66844909ee3804985e9406385b91608d0a1488749eb",
+        "code_sha256": "0efae8fbc027b117b26caedd905e0764f6a302d69f0cf79d37b87813a5a97507",
         "findings": {}
       },
-      "rationale": "Export requires GET, manage_options and exportnonce before include_values. Preview/import requirePOST and exchange nonce/capability before exchange fields; import builds fresh preview/high-impact acknowledgement and exacthash import. Test limits: RequestInputBoundaryTest is unrelated. Export method/capability/nonce order executed in terminating subprocess; exchange auth tests are source assertions and acknowledgement helper runtime only, not complete successful import.",
+      "rationale": "Export requires GET, manage_options and exportnonce before include_values. Preview/import requirePOST and exchange nonce/capability before exchange fields; import builds fresh preview/high-impact acknowledgement and exacthash import. Test limits: RequestInputBoundaryTest is unrelated. Export method/capability/nonce order executed in terminating subprocess; exchange auth tests are source assertions and acknowledgement helper runtime only, not complete successful import. Security hardening review: require_post_request tightened $_SERVER[\"REQUEST_METHOD\"] validation with is_string() before unslash/sanitize and now also guards ajax_rotate_api_secret (POST + manage_options + check_ajax_referer before option access, CAS write, no-store one-time disclosure).",
       "tests": [
         "tests/Admin/SettingsActionBoundaryTest.php",
         "tests/Admin/ConfigurationExchangeContractTest.php"
@@ -1666,7 +1666,7 @@
           "$_SERVER"
         ],
         "suppressions": [],
-        "file_code_sha256": "8f268079094ba0ae9a919cea2838b28d0e467f776f3330f76bfc9227ae8504b3",
+        "file_code_sha256": "366dc3d6367626f6e0b95cf9afe71d62d60d5d20eb526e9e222d87176b274a68",
         "code_sha256": "bdff5085ceaa1ba6cf28993b9fffae036ea37be306dc30f56c4158192ce19210",
         "findings": {}
       },
@@ -1688,7 +1688,7 @@
         "code_sha256": "2a2077371063eda391a32f11df26396e863ede089ed99d3e3c99a6d240a1bae6",
         "findings": {}
       },
-      "rationale": "Site-local service and maintenance callers use a generated UUID and clamped60–3600-second TTL. Initial RawOptionStore INSERT IGNORE cannot replace a concurrent first owner; authoritative empty-aware read followed by observed-value wpdb update handles expired/malformed leases. Trusted options-table identifier and typed values; busy and read/write error paths remain distinct. Deterministic interleave, empty-value, expired-owner and insert-failure regressions execute the method; native two-DB fixture is read, not run by this reviewer. 8.1.0 containing-file review: this boundary body is unchanged. The new finding-storage path and its service caller were reviewed for prepared SQL, WordPress field validation, actual resource IDs, bounded batches and failure handling; see the add_resource and run records.",
+      "rationale": "Site-local service and maintenance callers use a generated UUID and clamped60\u20133600-second TTL. Initial RawOptionStore INSERT IGNORE cannot replace a concurrent first owner; authoritative empty-aware read followed by observed-value wpdb update handles expired/malformed leases. Trusted options-table identifier and typed values; busy and read/write error paths remain distinct. Deterministic interleave, empty-value, expired-owner and insert-failure regressions execute the method; native two-DB fixture is read, not run by this reviewer. 8.1.0 containing-file review: this boundary body is unchanged. The new finding-storage path and its service caller were reviewed for prepared SQL, WordPress field validation, actual resource IDs, bounded batches and failure handling; see the add_resource and run records.",
       "tests": [
         "tests/Audit/AuditRunRepositoryTest.php"
       ]
@@ -1765,7 +1765,7 @@
           "WordPress.DB.PreparedSQL.NotPrepared:ERROR": 1
         }
       },
-      "rationale": "Private caller holds or renews exact mutation lease. Trusted %i table identifiers; bounded1–100 IDs each have %d placeholder; cutoff %s. Atomic multi-table delete repeats failed/stale-running predicate after selection and preserves complete runs. DB read/delete errors throw. Actual mock query/error/lease regressions inspect prepared predicates and ownership; no native multi-table execution claimed. 8.1.0 containing-file review: this boundary body is unchanged. The new finding-storage path and its service caller were reviewed for prepared SQL, WordPress field validation, actual resource IDs, bounded batches and failure handling; see the add_resource and run records.",
+      "rationale": "Private caller holds or renews exact mutation lease. Trusted %i table identifiers; bounded1\u2013100 IDs each have %d placeholder; cutoff %s. Atomic multi-table delete repeats failed/stale-running predicate after selection and preserves complete runs. DB read/delete errors throw. Actual mock query/error/lease regressions inspect prepared predicates and ownership; no native multi-table execution claimed. 8.1.0 containing-file review: this boundary body is unchanged. The new finding-storage path and its service caller were reviewed for prepared SQL, WordPress field validation, actual resource IDs, bounded batches and failure handling; see the add_resource and run records.",
       "tests": [
         "tests/Audit/AuditRunRepositoryTest.php"
       ]
@@ -1800,7 +1800,7 @@
         "code_sha256": "29f1a4200404c688858544d8566a45f70acb9e959cbe1e9ae4283517b59a526a",
         "findings": {}
       },
-      "rationale": "Authorized Reports view calls metadata-only completed-run list; limit clamped1–50 and supplied as %d, trusted tables %i, fixed complete predicate and dependent-baseline EXISTS. DB read errors throw. Existing repository display projection tests exercise neighboring bounded projection, not this exact history method; source review provides the bound proof. Test limits: Generic inherited tests do not invokeevery named method/storagefailure branch; sourcedataflowchecked, no native transaction/DB failure fixture claimed. 8.1.0 containing-file review: this boundary body is unchanged. The new finding-storage path and its service caller were reviewed for prepared SQL, WordPress field validation, actual resource IDs, bounded batches and failure handling; see the add_resource and run records.",
+      "rationale": "Authorized Reports view calls metadata-only completed-run list; limit clamped1\u201350 and supplied as %d, trusted tables %i, fixed complete predicate and dependent-baseline EXISTS. DB read errors throw. Existing repository display projection tests exercise neighboring bounded projection, not this exact history method; source review provides the bound proof. Test limits: Generic inherited tests do not invokeevery named method/storagefailure branch; sourcedataflowchecked, no native transaction/DB failure fixture claimed. 8.1.0 containing-file review: this boundary body is unchanged. The new finding-storage path and its service caller were reviewed for prepared SQL, WordPress field validation, actual resource IDs, bounded batches and failure handling; see the add_resource and run records.",
       "tests": [
         "tests/Audit/AuditRunRepositoryTest.php"
       ]
@@ -1837,7 +1837,7 @@
         "code_sha256": "c7f7f57b6ee1b462fece5fdfedb7e94ac447cce6608a2796720afa8765d9508d",
         "findings": {}
       },
-      "rationale": "Catch around post-begin generation marks only running ID failed via wpdb update and drops local running marker. This is best effort, with original exception rethrown and lease released in finally. Actual runtime fixture proves running→failed/no complete; forced storage failure during fail is not runtime-tested. Test limits: Generic inherited tests do not invokeevery named method/storagefailure branch; sourcedataflowchecked, no native transaction/DB failure fixture claimed. 8.1.0 containing-file review: this boundary body is unchanged. The new finding-storage path and its service caller were reviewed for prepared SQL, WordPress field validation, actual resource IDs, bounded batches and failure handling; see the add_resource and run records.",
+      "rationale": "Catch around post-begin generation marks only running ID failed via wpdb update and drops local running marker. This is best effort, with original exception rethrown and lease released in finally. Actual runtime fixture proves running\u2192failed/no complete; forced storage failure during fail is not runtime-tested. Test limits: Generic inherited tests do not invokeevery named method/storagefailure branch; sourcedataflowchecked, no native transaction/DB failure fixture claimed. 8.1.0 containing-file review: this boundary body is unchanged. The new finding-storage path and its service caller were reviewed for prepared SQL, WordPress field validation, actual resource IDs, bounded batches and failure handling; see the add_resource and run records.",
       "tests": [
         "tests/Audit/AuditRunRepositoryTest.php",
         "tests/Audit/AuditRuntimeBudgetTest.php"
@@ -1872,7 +1872,7 @@
         "code_sha256": "c7ef29ca4f02ff22d3c2a7b7237993d2056db44e894a70805f6779185e03d580",
         "findings": {}
       },
-      "rationale": "Protected AuditReadAPI/export caller checks row profile before public JSON/HTML hydration; internal service may also read a full immutable snapshot. Three queries use trusted tables %i and run ID %d and require complete status. Read errors throw; JSON arrays hydrate via decoding and null incomplete measurement restored. Actual mock complete/finding-only/storage→JSON regressions execute this path. Row ceilings are not aggregate byte limits. 8.1.0 containing-file review: this boundary body is unchanged. The new finding-storage path and its service caller were reviewed for prepared SQL, WordPress field validation, actual resource IDs, bounded batches and failure handling; see the add_resource and run records.",
+      "rationale": "Protected AuditReadAPI/export caller checks row profile before public JSON/HTML hydration; internal service may also read a full immutable snapshot. Three queries use trusted tables %i and run ID %d and require complete status. Read errors throw; JSON arrays hydrate via decoding and null incomplete measurement restored. Actual mock complete/finding-only/storage\u2192JSON regressions execute this path. Row ceilings are not aggregate byte limits. 8.1.0 containing-file review: this boundary body is unchanged. The new finding-storage path and its service caller were reviewed for prepared SQL, WordPress field validation, actual resource IDs, bounded batches and failure handling; see the add_resource and run records.",
       "tests": [
         "tests/Audit/AuditRunRepositoryTest.php"
       ]
@@ -1923,7 +1923,7 @@
         "code_sha256": "5c5ffc19c29a7c8d311e4c109465b568753df83cc71cbc29c8577bc567c8e179",
         "findings": {}
       },
-      "rationale": "Protected Reports screen calls bounded metadata/finding preview without resource hydration. Preview clamp1–100 passed %d; fixed complete predicate, grouped finding counts and dependent-baseline EXISTS use %i trusted identifiers/%d ID. Checks each DB read. Actual projection test asserts LIMIT and no full resource query; native grouped SQL semantics not separately run. 8.1.0 containing-file review: this boundary body is unchanged. The new finding-storage path and its service caller were reviewed for prepared SQL, WordPress field validation, actual resource IDs, bounded batches and failure handling; see the add_resource and run records.",
+      "rationale": "Protected Reports screen calls bounded metadata/finding preview without resource hydration. Preview clamp1\u2013100 passed %d; fixed complete predicate, grouped finding counts and dependent-baseline EXISTS use %i trusted identifiers/%d ID. Checks each DB read. Actual projection test asserts LIMIT and no full resource query; native grouped SQL semantics not separately run. 8.1.0 containing-file review: this boundary body is unchanged. The new finding-storage path and its service caller were reviewed for prepared SQL, WordPress field validation, actual resource IDs, bounded batches and failure handling; see the add_resource and run records.",
       "tests": [
         "tests/Audit/AuditRunRepositoryTest.php"
       ]
@@ -2388,7 +2388,7 @@
           "$_SERVER"
         ],
         "suppressions": [],
-        "file_code_sha256": "b067008742421d42a2e228733c57dc22b31e887deadc40b3e1ca4d38beb01224",
+        "file_code_sha256": "6e99d92712d344c354934a773e1e5650f73cdc880247a28253fc69f87f2514d0",
         "code_sha256": "e1590ee46369594a2330fe2dfbbdc8ea77be07e80463c6dca3dead26655e1a74",
         "findings": {}
       },
@@ -2408,13 +2408,13 @@
         "suppressions": [
           "// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only routing check"
         ],
-        "file_code_sha256": "b067008742421d42a2e228733c57dc22b31e887deadc40b3e1ca4d38beb01224",
-        "code_sha256": "ca51c41ee4b92f768d3ff9b1f84f4fad103e83e17bf5235249db259f77403375",
+        "file_code_sha256": "6e99d92712d344c354934a773e1e5650f73cdc880247a28253fc69f87f2514d0",
+        "code_sha256": "5a40d891de02c81fe3e26bb6bd6a0debb5cf625c557c12a4992a0bb219de9635",
         "findings": {
           "WordPress.Security.NonceVerification.Recommended:WARNING": 3
         }
       },
-      "rationale": "The only local request read is the deferred admin_init framing-policy selector: require page string, wp_unslash/sanitize_key, fixed cybermaps prefix, then append constant frame-ancestors self header with replace=false. It selects a read-only admin response policy and does not mutate data or grant authorization, so nonce exemption is limited to that selector. PluginMetaTest test_admin_frame_policy_is_appended_without_replacing_an_existing_csp asserts exact source form, not live multi-CSP header semantics; test_admin_only_services_are_not_resolved_on_public_requests is a weak source-position check, not dynamic construction proof. Actual service gating and closure boundaries reviewed. PluginTest test_bootstrap_registers_edge_cache_hooks_once checks unique invalidation hooks. No native admin bootstrap/header execution claimed.",
+      "rationale": "The only local request read is the deferred admin_init framing-policy selector: require page string, wp_unslash/sanitize_key, fixed cybermaps prefix, then append constant frame-ancestors self header with replace=false. It selects a read-only admin response policy and does not mutate data or grant authorization, so nonce exemption is limited to that selector. PluginMetaTest test_admin_frame_policy_is_appended_without_replacing_an_existing_csp asserts exact source form, not live multi-CSP header semantics; test_admin_only_services_are_not_resolved_on_public_requests is a weak source-position check, not dynamic construction proof. Actual service gating and closure boundaries reviewed. PluginTest test_bootstrap_registers_edge_cache_hooks_once checks unique invalidation hooks. No native admin bootstrap/header execution claimed. Security hardening review: cybermaps_cache_family_invalidated registration accepts 3 arguments (adding optional $expects_well_known_static) without altering the admin_init framing selector.",
       "tests": [
         "tests/Core/PluginMetaTest.php",
         "tests/Core/PluginTest.php"
@@ -2558,7 +2558,7 @@
         "code_sha256": "48d81de806bc64ab6d8108925cdae7a638046896217687fed355e1cbe0e30e88",
         "findings": {}
       },
-      "rationale": "The requested key retains exact1–64character allowlist. Literal REQUEST_URI stays visible, scalar and raw16384-byte bounded before unslash; callback validates decoded ASCII1–8192bytes without canonicalizing URI/percent markup. Private query_value retains query4096, scalar selected value, decoded control rejection and caller byte cap before text sanitization. OpenAPI requests version16, SettingsPage notice keys64; neither path makes the adapter a mutation authority. RequestInputBoundaryTest covers encoded/nested/control inputs, exact URI/query caps and the real-stripslashes fixture. WordPress parse/sanitizer extension filters remain a documented trust boundary.",
+      "rationale": "The requested key retains exact1\u201364character allowlist. Literal REQUEST_URI stays visible, scalar and raw16384-byte bounded before unslash; callback validates decoded ASCII1\u20138192bytes without canonicalizing URI/percent markup. Private query_value retains query4096, scalar selected value, decoded control rejection and caller byte cap before text sanitization. OpenAPI requests version16, SettingsPage notice keys64; neither path makes the adapter a mutation authority. RequestInputBoundaryTest covers encoded/nested/control inputs, exact URI/query caps and the real-stripslashes fixture. WordPress parse/sanitizer extension filters remain a documented trust boundary.",
       "tests": [
         "tests/Admin/RequestInputBoundaryTest.php",
         "tests/Admin/fixtures/request-input-slashed.php"
@@ -2606,7 +2606,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transactional insert/update coordination must observe exact registry state."
         ],
-        "file_code_sha256": "a00585c25a74d7dcb79bd2556c67473af8ab6c0d2fd2299bbf39dcf4bd0f291f",
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
         "code_sha256": "ef89dd409dbe8ed4e52973b3327f65025500c8436a76a7c81ca44323fefc973d",
         "findings": {}
       },
@@ -2623,7 +2623,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.NoCaching -- Deletion must read the exact prior group before changing the shared relationship table."
         ],
-        "file_code_sha256": "a00585c25a74d7dcb79bd2556c67473af8ab6c0d2fd2299bbf39dcf4bd0f291f",
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
         "code_sha256": "5db52f973eaa9b6372bc7ab1e5b6b6ac2564b44f56f84bbf1adc0eb3b87ee918",
         "findings": {}
       },
@@ -2641,7 +2641,7 @@
           "// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Fixed transaction-control statement; there are no values to prepare.",
           "// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Fixed transaction-control statement; there are no values to prepare."
         ],
-        "file_code_sha256": "a00585c25a74d7dcb79bd2556c67473af8ab6c0d2fd2299bbf39dcf4bd0f291f",
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
         "code_sha256": "f006f657c9e7578524ec0def4d750e24d194ae509960ac693e8b56fca544192a",
         "findings": {}
       },
@@ -2658,7 +2658,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Collision detection must observe the exact shared registry state."
         ],
-        "file_code_sha256": "a00585c25a74d7dcb79bd2556c67473af8ab6c0d2fd2299bbf39dcf4bd0f291f",
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
         "code_sha256": "a44b3b74a1e8f371f4bd875ef189f557fed3316c7448536e94f041396df2fbf7",
         "findings": {}
       },
@@ -2675,7 +2675,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.NoCaching -- Cache invalidation must enumerate the exact persisted sites in the relationship group."
         ],
-        "file_code_sha256": "a00585c25a74d7dcb79bd2556c67473af8ab6c0d2fd2299bbf39dcf4bd0f291f",
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
         "code_sha256": "4daa9c4533a9940d5c54e33902fd4be62f0b47d5d3dc45c324130793c054df2a",
         "findings": {}
       },
@@ -2692,7 +2692,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.NoCaching -- Translation relationships require exact reads from the shared registry; public group reads are bounded and cached below."
         ],
-        "file_code_sha256": "a00585c25a74d7dcb79bd2556c67473af8ab6c0d2fd2299bbf39dcf4bd0f291f",
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
         "code_sha256": "f17b8ef85ec1bd8979dd9742e259584738f2078bf91a56d7f15c0d4a3741ea2f",
         "findings": {}
       },
@@ -2709,7 +2709,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.NoCaching -- Full relationship invalidation must enumerate every represented site from the shared registry."
         ],
-        "file_code_sha256": "a00585c25a74d7dcb79bd2556c67473af8ab6c0d2fd2299bbf39dcf4bd0f291f",
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
         "code_sha256": "bcd20d59156d29f25f3e547cf54887c49324704856b3b16175cd6fbbfa212e92",
         "findings": {}
       },
@@ -2727,7 +2727,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.NoCaching -- Invalidation must resolve the current persisted relationship rather than a potentially stale cache entry."
         ],
-        "file_code_sha256": "a00585c25a74d7dcb79bd2556c67473af8ab6c0d2fd2299bbf39dcf4bd0f291f",
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
         "code_sha256": "7027da09be709e0145f52b2bfb70caeeb959df37f0c7c3874b0f1436c28e4a60",
         "findings": {}
       },
@@ -2745,7 +2745,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.NoCaching -- Site-wide invalidation must enumerate the exact shared relationship graph."
         ],
-        "file_code_sha256": "a00585c25a74d7dcb79bd2556c67473af8ab6c0d2fd2299bbf39dcf4bd0f291f",
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
         "code_sha256": "25cbc534dc5b09542dde8d2c04966c36e9d9982d2482c5bc5b592137da15625f",
         "findings": {}
       },
@@ -2763,7 +2763,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Pruning compares exact shared registry membership before bounded row deletion."
         ],
-        "file_code_sha256": "a00585c25a74d7dcb79bd2556c67473af8ab6c0d2fd2299bbf39dcf4bd0f291f",
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
         "code_sha256": "5245bcda39b6669afe5716ee57828b64305e51b8d9b4913329ff4993fada8c46",
         "findings": {}
       },
@@ -2780,7 +2780,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.NoCaching -- The previous group must be read exactly before the relationship write so both affected cache families can be invalidated."
         ],
-        "file_code_sha256": "a00585c25a74d7dcb79bd2556c67473af8ab6c0d2fd2299bbf39dcf4bd0f291f",
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
         "code_sha256": "c8d31bb6705fb299d0ccfec6475f3e33bcb2198248f05e864d8fdeb98c1c4b08",
         "findings": {}
       },
@@ -2797,7 +2797,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The registry requires an atomic upsert that the WordPress database helpers do not expose."
         ],
-        "file_code_sha256": "a00585c25a74d7dcb79bd2556c67473af8ab6c0d2fd2299bbf39dcf4bd0f291f",
+        "file_code_sha256": "b202c8b69ce92e4bf177d1ac23ee50ec2cbc46f4a9ea54e63240df30690b19d0",
         "code_sha256": "a982bd4effa5fafc5e4b618ee473d313fc994a4129c850d7a0f897f74a44af1a",
         "findings": {}
       },
@@ -3073,7 +3073,7 @@
           "$_SERVER"
         ],
         "suppressions": [],
-        "file_code_sha256": "28b75488212986ec1924779265e759913863a9e377856f6d6483675899786602",
+        "file_code_sha256": "fa88b52158e60dfb6191d66809704da242878277cf7591903ce8bdedc1f4411e",
         "code_sha256": "d7edc4568c1607fc892bec4fe65ca6f6b08981018f654d8221d685a2d3926110",
         "findings": {}
       },
@@ -3509,7 +3509,7 @@
         "suppressions": [
           "// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Server capability hint only; never emitted or used as a filesystem path."
         ],
-        "file_code_sha256": "98ba759c6729d0246dee637cb30f7f28c85edeba19779ee302b6f95d4c672125",
+        "file_code_sha256": "4525c87d1b0f3782aed6b52268647814536655bd4d927631d3ccedd74e1839bb",
         "code_sha256": "e55a522a92a3a42dc597ec3f87196d2cef48a4bcf62cdf0c28bc9210c709097a",
         "findings": {}
       },
@@ -3673,7 +3673,7 @@
         "suppressions": [
           "// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Static-sync exceptions become status data; the admin view escapes at its output boundary."
         ],
-        "file_code_sha256": "c0715fe0d977b5491528d43a023ea146f66217e3e80eef86ed44dccfd0dd8e3e",
+        "file_code_sha256": "2d129767ae01f8be8f2c472f52f74297137c9e460d2ba3a968a554b6efa0d851",
         "code_sha256": "814bdd77ed3ce1ff3b06f97ec2c4b0a7f56ddf3548a6c2bd88d898d4cf7401f4",
         "findings": {
           "WordPress.Security.EscapeOutput.ExceptionNotEscaped:ERROR": 1
@@ -4048,13 +4048,13 @@
           "// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public read-only cache-busting challenge; no state mutation.",
           "// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Same read-only challenge value validated against the request header."
         ],
-        "file_code_sha256": "c12ec1f875889be1dfd1fc78f64474a173d94fafbdcb1af3ae181815ec75c6f4",
+        "file_code_sha256": "7478a81443b1d3317783c6f93cd80875e26dad6ca80d1d76867aec2a9134ed96",
         "code_sha256": "74895481afdd7c8289551a04d6d62c4afa4080411d403dc5c24f6235c83cbceb",
         "findings": {
           "WordPress.Security.NonceVerification.Recommended:WARNING": 3
         }
       },
-      "rationale": "Reached only from the public read-only GET/HEAD sitemap handler after bounded route/provider/page validation. String challenges are unslashed/sanitized and must match exactly as 32–64 ASCII alphanumeric characters before entering the diagnostic header and no-store policy. No administrative nonce is required because this grants no administrator authority or destructive action; static repair remains bounded generated-path scheduling under StaticBridge mode/ownership rules. The 8.0.3 change removes all output-buffer mutation from the begin/serve helpers; complete XML remains generation-fenced and passes ProtocolOutput, and existing caller buffers remain owned by their callers. OrchestratorRequestContractTest covers request/challenge helpers. OutputBufferOwnershipTest and the disposable native fixture cover cached/uncached GET/HEAD, 304, early/late 404 and generation failure with single/nested/non-removable buffers. Real HTTP response coverage is separate: preserving foreign buffer contents does not imply empty wire bodies. 8.0.4 review: the new Core filter is conditional and preserves incoming false decisions. Disabled requests fall through before response mutation; owned redirects retain GET/HEAD enforcement. A fresh publication snapshot is checked before serving XML; generation fences and ProtocolOutput remain. Rewrite refresh removes only Cybermaps query targets. Regeneration/comment/diagnostic boundaries retain their exact bodies. The shared-cache fix adds response headers to the already method-checked public sitemap redirect. Host is a literal Vary field name. The redirect target still comes from the configured public URL via wp_safe_redirect. Challenge matching, the admin regeneration authorization checks, and the comment hook database write retain their reviewed function bodies.",
+      "rationale": "Reached only from the public read-only GET/HEAD sitemap handler after bounded route/provider/page validation. String challenges are unslashed/sanitized and must match exactly as 32\u201364 ASCII alphanumeric characters before entering the diagnostic header and no-store policy. No administrative nonce is required because this grants no administrator authority or destructive action; static repair remains bounded generated-path scheduling under StaticBridge mode/ownership rules. The 8.0.3 change removes all output-buffer mutation from the begin/serve helpers; complete XML remains generation-fenced and passes ProtocolOutput, and existing caller buffers remain owned by their callers. OrchestratorRequestContractTest covers request/challenge helpers. OutputBufferOwnershipTest and the disposable native fixture cover cached/uncached GET/HEAD, 304, early/late 404 and generation failure with single/nested/non-removable buffers. Real HTTP response coverage is separate: preserving foreign buffer contents does not imply empty wire bodies. 8.0.4 review: the new Core filter is conditional and preserves incoming false decisions. Disabled requests fall through before response mutation; owned redirects retain GET/HEAD enforcement. A fresh publication snapshot is checked before serving XML; generation fences and ProtocolOutput remain. Rewrite refresh removes only Cybermaps query targets. Regeneration/comment/diagnostic boundaries retain their exact bodies. The shared-cache fix adds response headers to the already method-checked public sitemap redirect. Host is a literal Vary field name. The redirect target still comes from the configured public URL via wp_safe_redirect. Challenge matching, the admin regeneration authorization checks, and the comment hook database write retain their reviewed function bodies.",
       "tests": [
         "tests/Sitemap/OrchestratorRequestContractTest.php",
         "tests/Admin/SitemapStatusTest.php",
@@ -4075,11 +4075,11 @@
         "suppressions": [
           "// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The action nonce was verified immediately above."
         ],
-        "file_code_sha256": "c12ec1f875889be1dfd1fc78f64474a173d94fafbdcb1af3ae181815ec75c6f4",
-        "code_sha256": "5a66dd3fc8a5064ae3f09ab50b9378745ab5e6154235112daf752430692494dc",
+        "file_code_sha256": "7478a81443b1d3317783c6f93cd80875e26dad6ca80d1d76867aec2a9134ed96",
+        "code_sha256": "b20ad7011a84a1795acaebfa916a06780103e0056144c1ed252012e6a888c54a",
         "findings": {}
       },
-      "rationale": "handle_regeneration requires manage_options, scalar POST request method and the fixed cybermaps_regenerate nonce before return-tab selector or any cache/rewrite/static mutation. Return tab is scalar sanitized fixed allowlist; redirect is native safe admin URL with bounded structured status/counts, no path-bearing full report. Cache families and owned static reconciliation are authorized local administrator work. AdminActionContractAuditTest relevant test asserts source gates/form contract; it does not execute negative regeneration authorization. RegenerationNoticeTest proves partial/failed/pending/dynamic result truthfulness, and Inventory/RequestContract citations alone would not prove this boundary. 8.0.4 review: the new Core filter is conditional and preserves incoming false decisions. Disabled requests fall through before response mutation; owned redirects retain GET/HEAD enforcement. A fresh publication snapshot is checked before serving XML; generation fences and ProtocolOutput remain. Rewrite refresh removes only Cybermaps query targets. Regeneration/comment/diagnostic boundaries retain their exact bodies.",
+      "rationale": "handle_regeneration requires manage_options, scalar POST request method and the fixed cybermaps_regenerate nonce before return-tab selector or any cache/rewrite/static mutation. Return tab is scalar sanitized fixed allowlist; redirect is native safe admin URL with bounded structured status/counts, no path-bearing full report. Cache families and owned static reconciliation are authorized local administrator work. AdminActionContractAuditTest relevant test asserts source gates/form contract; it does not execute negative regeneration authorization. RegenerationNoticeTest proves partial/failed/pending/dynamic result truthfulness, and Inventory/RequestContract citations alone would not prove this boundary. 8.0.4 review: the new Core filter is conditional and preserves incoming false decisions. Disabled requests fall through before response mutation; owned redirects retain GET/HEAD enforcement. A fresh publication snapshot is checked before serving XML; generation fences and ProtocolOutput remain. Rewrite refresh removes only Cybermaps query targets. Regeneration/comment/diagnostic boundaries retain their exact bodies. Security hardening review: handle_regeneration passes explicit (discovery, true, true) to CacheManager::clear_family after unchanged method, capability, and nonce checks.",
       "tests": [
         "tests/Admin/AdminActionContractAuditTest.php",
         "tests/Admin/RegenerationNoticeTest.php"
@@ -4093,7 +4093,7 @@
         "suppressions": [
           "// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.NoCaching -- Comment-driven freshness must update the exact persisted post timestamps."
         ],
-        "file_code_sha256": "c12ec1f875889be1dfd1fc78f64474a173d94fafbdcb1af3ae181815ec75c6f4",
+        "file_code_sha256": "7478a81443b1d3317783c6f93cd80875e26dad6ca80d1d76867aec2a9134ed96",
         "code_sha256": "e6a36483edd0ee712747c95f097ecea57c3e4fd3400779a8b8e0b19ff69bb8e2",
         "findings": {}
       },

@@ -146,12 +146,26 @@ class FieldRenderer {
 		}
 	}
 	public static function render_api_secret_field() {
-		$options = \Cybermaps\Core\ConfigurationStore::settings();
-		$value   = isset( $options['api_secret'] ) && is_scalar( $options['api_secret'] )
-			? (string) $options['api_secret']
-			: '';
-		echo '<input type="password" id="api_secret" name="cybermaps_settings[api_secret]" value="' . esc_attr( $value ) . '" class="regular-text code" autocomplete="off">';
-		echo '<p class="description">' . wp_kses_post( __( 'Secret key for authenticating restricted REST API routes. Pass this in the <code>X-Cybermaps-Secret</code> header.', 'cybermaps' ) ) . '</p>';
+		$value         = self::scalar_setting( \Cybermaps\Core\ConfigurationStore::settings(), 'api_secret' );
+		$is_configured = '' !== $value;
+		$is_weak       = $is_configured && ! \Cybermaps\Admin\Settings\Sanitizers\SettingsAdvancedNormalizer::is_strong_api_secret( $value );
+		$confirm       = __( 'Rotate the REST API secret now? Update any integration using the current secret. Rotation saves only the generated secret and clears any replacement you entered in this field.', 'cybermaps' );
+
+		echo '<input type="password" id="api_secret" name="cybermaps_settings[api_secret]" value="" class="regular-text code" autocomplete="new-password" aria-describedby="cybermaps-api-secret-description" placeholder="' . esc_attr__( 'Leave blank to keep the current secret, or enter a new secret (24+ characters)', 'cybermaps' ) . '">';
+		echo '<p class="description" id="cybermaps-api-secret-description">' . wp_kses_post( __( 'Authenticate restricted REST API requests with the <code>X-Cybermaps-Secret</code> header. New secrets must use 24 to 128 printable ASCII characters without whitespace.', 'cybermaps' ) ) . '</p>';
+		echo '<p class="description"><strong>' . esc_html__( 'Current secret:', 'cybermaps' ) . '</strong> ';
+		echo '<span id="cybermaps-api-secret-state" data-configured="' . esc_attr__( 'Configured (value hidden).', 'cybermaps' ) . '">';
+		echo $is_configured ? esc_html__( 'Configured (value hidden).', 'cybermaps' ) : esc_html__( 'Not configured.', 'cybermaps' );
+		echo '</span></p>';
+		if ( $is_weak ) {
+			echo '<div id="cybermaps-api-secret-warning" class="notice notice-warning inline"><p>' . esc_html__( 'The stored API secret does not meet the current strength requirements. It remains active for compatibility. Rotate it as soon as possible.', 'cybermaps' ) . '</p></div>';
+		}
+		echo '<button type="button" class="button button-secondary" id="cybermaps-rotate-api-secret" data-action="cybermaps_rotate_api_secret" data-nonce="' . esc_attr( wp_create_nonce( 'cybermaps_rotate_api_secret' ) ) . '" data-confirm="' . esc_attr( $confirm ) . '" aria-controls="cybermaps-rotated-api-secret">' . esc_html__( 'Rotate Secret', 'cybermaps' ) . '</button>';
+		echo '<p id="cybermaps-rotate-api-secret-status" class="description" aria-live="polite"></p>';
+		echo '<div id="cybermaps-rotated-api-secret" class="cybermaps-rotated-api-secret" hidden>';
+		echo '<label for="cybermaps-rotated-api-secret-value">' . esc_html__( 'New API secret', 'cybermaps' ) . '</label> ';
+		echo '<input type="text" id="cybermaps-rotated-api-secret-value" class="regular-text code" value="" autocomplete="off" readonly>';
+		echo '</div>';
 	}
 	public static function render_video_schema_toggle() {
 		$options = \Cybermaps\Core\ConfigurationStore::settings();

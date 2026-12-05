@@ -46,13 +46,29 @@ rate-limit events. Run dependency-free contract and state-machine tests with npm
 ## Capacity and abuse controls
 
 Production uses adaptive 2/3/5/8/10-second polling, a 48-poll transaction cap,
-per-IP transaction creation limits, per-transaction poll limits, and an exact
-1,500-transaction UTC daily admission budget. Rate-limited responses include
-`Retry-After`. The IP address is salted and hashed before it is used as a rate
-limit key; it is never stored in transaction state. Stateful routes also have
-hashed per-IP and global per-location burst limits so rotating fake transaction
-IDs cannot force unbounded Durable Object creation. Workers Observability logs
-rate-limit events and the first crossing of 80 percent of the daily budget.
+per-IP transaction creation limits, per-transaction poll limits, and a bounded
+global set of active transaction leases. `ACTIVE_TRANSACTION_LIMIT` is 1,500 in
+the tracked configuration; a lease is held only while a transaction can still
+make progress and never longer than the five-minute transaction lifetime. The
+relay releases a lease when transaction creation fails, Cloudflare records a
+denial, polling is exhausted, or a consumer receives the one-time authorized or
+denied outcome. Expired leases are also pruned atomically before each admission
+and by the lease Durable Object alarm, so abandoned or failed cleanups heal
+automatically. When capacity is saturated, admission returns HTTP 429 with
+`{"error":"rate_limited","reason":"active_transaction_capacity","retry_after":...}`;
+`Retry-After` is derived from the earliest live lease expiry.
+
+`ACTIVE_TRANSACTION_LIMIT` is the canonical positive-integer control and is
+capped at 10,000. For compatibility with already deployed configurations,
+`DAILY_TRANSACTION_LIMIT` is read only as a legacy fallback when
+`ACTIVE_TRANSACTION_LIMIT` is absent; there is no longer a non-refundable UTC
+daily counter.
+
+Rate-limited responses include `Retry-After`. The IP address is salted and
+hashed before it is used as a rate limit key; it is never stored in transaction
+state. Stateful routes also have hashed per-IP and global per-location burst
+limits so rotating fake transaction IDs cannot force unbounded Durable Object
+creation. Workers Observability logs aggregate rate-limit events.
 
 `RATE_LIMIT_SECRET` is required in production and must be installed with
 `wrangler secret put RATE_LIMIT_SECRET`; never commit it to this directory.

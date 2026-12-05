@@ -70,12 +70,17 @@ class Integrity {
 		}
 	}
 
+	/** Remove representation validators and discovery links queued before a late failure. */
+	public static function clear_representation_headers(): void {
+		foreach ( array( 'Link', 'ETag', 'Last-Modified', 'Repr-Digest', 'Content-Digest', 'X-Markdown-Tokens' ) as $name ) {
+			header_remove( $name );
+		}
+	}
+
 	/** Optional publication boundary; historical callers retain their existing contract. */
 	private static function require_generation( string $family, ?int $generation ): void {
 		if ( null !== $generation && ( $generation < 0 || \Cybermaps\Core\CacheManager::get_generation( $family, true ) !== $generation ) ) {
-			foreach ( array( 'Link', 'ETag', 'Last-Modified', 'Repr-Digest', 'Content-Digest', 'X-Markdown-Tokens' ) as $name ) {
-				header_remove( $name );
-			}
+			self::clear_representation_headers();
 			throw new \Cybermaps\Core\BuildUnavailableException( esc_html__( 'Cybermaps content changed during publication. Please retry shortly.', 'cybermaps' ) );
 		}
 	}

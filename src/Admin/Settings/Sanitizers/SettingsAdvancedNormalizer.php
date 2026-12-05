@@ -130,6 +130,91 @@ class SettingsAdvancedNormalizer {
 		return $sanitized;
 	}
 
+	/** Check the strength floor for a new REST API secret. */
+	public static function is_strong_api_secret( string $secret ): bool {
+		$length = strlen( $secret );
+		if ( $length < 24 || $length > 128 ) {
+			return false;
+		}
+		if ( ! preg_match( '/\A[!-~]+\z/', $secret ) ) {
+			return false;
+		}
+		if ( count( count_chars( $secret, 1 ) ) < 8 ) {
+			return false;
+		}
+
+		return ! self::has_sequential_api_secret_run( $secret )
+			&& ! self::has_repeated_api_secret_unit( $secret );
+	}
+
+	/** Generate a 32-character secret for rotation or first-time initialization. */
+	public static function generate_api_secret( string $previous = '' ): string {
+		for ( $attempt = 0; $attempt < 3; ++$attempt ) {
+			$candidate = wp_generate_password( 32, false );
+			if ( is_string( $candidate ) && $previous !== $candidate && 32 === strlen( $candidate ) && self::is_strong_api_secret( $candidate ) ) {
+				return $candidate;
+			}
+		}
+
+		// A WordPress password filter can return a weak or incorrectly sized value.
+		for ( $attempt = 0; $attempt < 10; ++$attempt ) {
+			$candidate = bin2hex( random_bytes( 16 ) );
+			if ( $previous !== $candidate && self::is_strong_api_secret( $candidate ) ) {
+				return $candidate;
+			}
+		}
+
+		throw new \RuntimeException( esc_html__( 'Cybermaps could not generate a strong API secret.', 'cybermaps' ) );
+	}
+
+	/** Detect an embedded cyclic sequence, including case variations. */
+	private static function has_sequential_api_secret_run( string $secret ): bool {
+		$secret     = strtolower( $secret );
+		$run_length = 12;
+		$last_start = strlen( $secret ) - $run_length;
+		$sequences  = array(
+			'0123456789',
+			'abcdefghijklmnopqrstuvwxyz',
+			'0123456789abcdefghijklmnopqrstuvwxyz',
+			strtolower( implode( '', range( '!', '~' ) ) ),
+			'qwertyuiop',
+			'asdfghjkl',
+			'zxcvbnm',
+		);
+		foreach ( $sequences as $sequence ) {
+			// Three copies cover a 12-character run starting anywhere in the shortest row.
+			$forward = str_repeat( $sequence, 3 );
+			$reverse = strrev( $forward );
+			for ( $start = 0; $start <= $last_start; ++$start ) {
+				$run = substr( $secret, $start, $run_length );
+				if ( str_contains( $forward, $run ) || str_contains( $reverse, $run ) ) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/** Detect embedded repetitions or a unit that repeats through the whole secret. */
+	private static function has_repeated_api_secret_unit( string $secret ): bool {
+		if ( 1 === preg_match( '/(.{2,16})\1{2,}/', $secret ) || 1 === preg_match( '/(.)\1{3,}/', $secret ) ) {
+			return true;
+		}
+
+		$length          = strlen( $secret );
+		$max_unit_length = intdiv( $length, 2 );
+		for ( $unit_length = 1; $unit_length <= $max_unit_length; ++$unit_length ) {
+			$unit     = substr( $secret, 0, $unit_length );
+			$repeated = substr( str_repeat( $unit, intdiv( $length, $unit_length ) + 1 ), 0, $length );
+			if ( $repeated === $secret ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	/**
 	 * @param array<string, mixed> $input
 	 * @param array<string, mixed> $sanitized
@@ -137,17 +222,34 @@ class SettingsAdvancedNormalizer {
 	 * @return array<string, mixed>
 	 */
 	private static function normalize_credentials( array $input, array $sanitized, array $old_options ): array {
-		$old_secret = isset( $old_options['api_secret'] ) && is_scalar( $old_options['api_secret'] ) ? sanitize_text_field( (string) $old_options['api_secret'] ) : '';
-		if ( array_key_exists( 'api_secret', $input ) ) {
-			$new_secret = is_scalar( $input['api_secret'] ) ? sanitize_text_field( (string) $input['api_secret'] ) : '';
-			if ( '' !== $new_secret ) {
-				$sanitized['api_secret'] = $new_secret;
-			}
+		$old_secret = isset( $old_options['api_secret'] ) && is_scalar( $old_options['api_secret'] )
+			? (string) $old_options['api_secret']
+			: '';
+		$submitted  = array_key_exists( 'api_secret', $input ) ? $input['api_secret'] : '';
+		if ( is_string( $submitted ) && self::is_strong_api_secret( $submitted ) ) {
+			$sanitized['api_secret'] = $submitted;
+			return $sanitized;
 		}
-		if ( ! isset( $sanitized['api_secret'] ) || ! is_string( $sanitized['api_secret'] ) || '' === $sanitized['api_secret'] ) {
-			$sanitized['api_secret'] = '' !== $old_secret ? $old_secret : wp_generate_password( 32, false );
+
+		if ( ! is_string( $submitted ) || ( $submitted !== $old_secret && '' !== trim( $submitted, " \t\r\n\v\f" ) ) ) {
+			self::report_weak_api_secret();
 		}
+		$sanitized['api_secret'] = '' !== $old_secret ? $old_secret : self::generate_api_secret();
 		return $sanitized;
+	}
+
+	/** Record a redacted rejection for a weak replacement secret. */
+	private static function report_weak_api_secret(): void {
+		if ( ! function_exists( 'add_settings_error' ) ) {
+			return;
+		}
+
+		add_settings_error(
+			'cybermaps_settings',
+			'cybermaps_weak_api_secret',
+			__( 'The submitted API secret was rejected. Use 24 to 128 printable ASCII characters without whitespace and with enough variation, or use Rotate Secret to generate one.', 'cybermaps' ),
+			'error'
+		);
 	}
 
 	/**

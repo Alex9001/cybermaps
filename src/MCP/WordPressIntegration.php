@@ -90,7 +90,7 @@ final class WordPressIntegration {
 		if ( in_array( AdapterDependency::PLUGIN, $old_plugins, true ) === in_array( AdapterDependency::PLUGIN, $new_plugins, true ) ) {
 			return;
 		}
-		\Cybermaps\Core\CacheManager::clear_family( 'discovery' );
+		\Cybermaps\Core\CacheManager::clear_family( 'discovery', true, true );
 		$bridge = StaticBridge::get_instance();
 		$bridge->cancel_and_purge( 'discovery' );
 		$bridge->request_sync();

@@ -51,7 +51,7 @@ class IdentityHub {
 			return;
 		}
 
-		\Cybermaps\Core\CacheManager::clear_family( 'discovery' );
+		\Cybermaps\Core\CacheManager::clear_family( 'discovery', true );
 		if ( 'all' === \Cybermaps\Discovery\StaticBridge::get_mode() ) {
 			$bridge = \Cybermaps\Discovery\StaticBridge::get_instance();
 			$bridge->invalidate();

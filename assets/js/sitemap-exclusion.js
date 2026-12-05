@@ -164,7 +164,7 @@
 				method: 'POST',
 				data: {
 					action,
-					group_id: parseInt( groupId || 0, 10 ),
+					group_id: 'create' === action ? 0 : parseInt( groupId || 0, 10 ),
 				},
 			} ).then( ( nextState ) => {
 				const normalized = {

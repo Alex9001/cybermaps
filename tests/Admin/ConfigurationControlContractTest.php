@@ -90,7 +90,7 @@ final class ConfigurationControlContractTest extends TestCase {
 		$controls['api_secret'] = array(
 			'option'  => 'cybermaps_settings',
 			'field'   => 'api_secret',
-			'example' => 'control-contract-secret',
+			'example' => 'control-contract-secret-01',
 		);
 		$controls['delete_data_on_uninstall'] = array(
 			'option'  => 'cybermaps_settings',

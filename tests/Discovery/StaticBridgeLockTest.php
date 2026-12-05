@@ -271,6 +271,80 @@ final class StaticBridgeLockTest extends \WP_UnitTestCase {
 		}
 	}
 
+	public static function journaled_mutations(): array {
+		return array( array( 'move' ), array( 'delete' ), array( 'targeted delete' ) );
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'journaled_mutations' )]
+	public function test_parent_swap_after_journaling_preserves_both_files_and_intent( string $operation ): void {
+		$bridge = StaticBridge::get_instance();
+		$name   = 'journal-parent/item.txt';
+		$parent = ABSPATH . 'journal-parent';
+		$other  = ABSPATH . 'journal-other';
+		self::assertTrue( $bridge->write_file( $name, 'owned' ) );
+		global $wp_filesystem;
+		$wp_filesystem->mkdir( $other );
+		$wp_filesystem->put_contents( $other . '/item.txt', 'owned' );
+		try {
+			$GLOBALS['wpdb']->before_query = static function ( $database, array $query ) use ( $wp_filesystem, $parent, $other ): void {
+				if ( ! str_starts_with( $query['query'], 'SELECT option_value' ) || StaticWriteIntentStore::OPTION !== ( $query['args'][1] ?? '' )
+					|| ! isset( $GLOBALS['cybermaps_mock_options'][ StaticWriteIntentStore::OPTION ] ) ) {
+					return;
+				}
+				$database->before_query = null;
+				self::assertTrue( $wp_filesystem->move( $parent, $parent . '-saved' ) );
+				self::assertTrue( symlink( $other, $parent ) );
+			};
+			if ( 'move' === $operation ) {
+				self::assertFalse( $bridge->write_file( $name, 'replacement' ) );
+				self::assertSame( 'conflict', $bridge->get_last_write_result()['status'] );
+				self::assertTrue( $bridge->get_last_write_result()['intent_pending'] );
+				self::assertTrue( ( new \ReflectionProperty( $bridge, 'sync_deferred' ) )->getValue( $bridge ) );
+				self::assertNotFalse( wp_next_scheduled( 'cybermaps_bg_sync_static_files' ) );
+			} else {
+				$result = 'delete' === $operation ? $bridge->purge_all() : $bridge->purge_all( '', '', 'failed_publication', array( $name ) );
+				self::assertArrayHasKey( $name, $result['retained'], wp_json_encode( $result ) );
+			}
+			self::assertTrue( is_link( $parent ) );
+			self::assertSame( 'owned', $wp_filesystem->get_contents( $other . '/item.txt' ) );
+			self::assertSame( 'owned', $wp_filesystem->get_contents( $parent . '-saved/item.txt' ) );
+			self::assertSame( md5( 'owned' ), get_option( 'cybermaps_static_hashes' )[ $name ] );
+			self::assertIsArray( get_option( StaticWriteIntentStore::OPTION ) );
+		} finally {
+			$GLOBALS['wpdb']->before_query = null;
+			if ( is_link( $parent ) ) {
+				wp_delete_file( $parent );
+			}
+			foreach ( array( $parent, $parent . '-saved', $other ) as $directory ) {
+				if ( $wp_filesystem->is_dir( $directory ) ) {
+					$wp_filesystem->delete( $directory, true, 'd' );
+				}
+			}
+		}
+	}
+
+	public function test_unverifiable_readback_defers_sync_and_schedules_intent_recovery(): void {
+		$bridge = StaticBridge::get_instance();
+		$name   = 'lock-fenced.txt';
+		$path   = ABSPATH . $name;
+		$GLOBALS['cybermaps_mock_wp_filesystem_move_observer'] = static function ( $source, $destination ) use ( $path ): void {
+			if ( $destination === $path ) {
+				$GLOBALS['cybermaps_mock_filesystem_size'] = static fn() => false;
+			}
+		};
+		try {
+			self::assertFalse( $bridge->write_file( $name, 'prepared' ) );
+			$result = $bridge->get_last_write_result();
+			self::assertSame( 'ownership_size_unavailable', $result['code'] );
+			self::assertTrue( $result['intent_pending'] );
+			self::assertSame( $name, get_option( StaticWriteIntentStore::OPTION )['filename'] );
+			self::assertTrue( ( new \ReflectionProperty( $bridge, 'sync_deferred' ) )->getValue( $bridge ) );
+			self::assertNotFalse( wp_next_scheduled( 'cybermaps_bg_sync_static_files' ) );
+		} finally {
+			unset( $GLOBALS['cybermaps_mock_wp_filesystem_move_observer'], $GLOBALS['cybermaps_mock_filesystem_size'] );
+		}
+	}
+
 	public function test_lease_loss_after_delete_tombstone_cannot_later_delete_a_successor_publication(): void {
 		$filename = 'delete-fence-successor.txt';
 		$path     = ABSPATH . $filename;
@@ -383,6 +457,7 @@ final class StaticBridgeLockTest extends \WP_UnitTestCase {
 				'operation_lock_token' => null,
 				'operation_generation' => null,
 				'operation_lock_lost'  => false,
+				'sync_deferred'        => false,
 				'operator_recovery_intent' => null,
 			) as $property => $value
 		) {

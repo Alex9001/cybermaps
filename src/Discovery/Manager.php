@@ -213,7 +213,7 @@ class Manager {
 	private function invalidate_content_publications(): void {
 		// Content order and eligibility also drive the cached AI publication
 		// inventory used to authorize chunk requests.
-		\Cybermaps\Core\CacheManager::clear_family( 'discovery' );
+		\Cybermaps\Core\CacheManager::clear_family( 'discovery', true );
 
 		if ( 'all' === StaticBridge::get_mode() ) {
 			$bridge = StaticBridge::get_instance();

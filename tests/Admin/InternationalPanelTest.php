@@ -7,23 +7,108 @@ use Cybermaps\Admin\InternationalPanel;
 use Cybermaps\Core\TranslationRegistry;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Configurable in-memory registry for panel interaction tests.
+ */
+final class InternationalPanelRegistryStub extends TranslationRegistry {
+	public array $updates = array();
+	public array $deletes = array();
+	public array $members = array();
+	public array $assignments = array();
+	public int $created_group_id = 9002;
+	public bool $update_succeeds = true;
+	public bool $delete_succeeds = true;
+
+	public function seed_group( int $group_id, array $members, string $object_type = 'post' ): void {
+		$this->members[ $group_id ][ $object_type ] = $members;
+	}
+
+	public function update_relationship( $group_id, $site_id, $item_id, $lang, $type = 'post' ) {
+		$this->updates[] = array( $group_id, $site_id, $item_id, $lang, $type );
+		if ( ! $this->update_succeeds ) {
+			return 0;
+		}
+		$group = $group_id > 0 ? (int) $group_id : $this->created_group_id;
+		$this->assignments[ $this->key( $site_id, $item_id, $type ) ] = array(
+			'group_id'  => $group,
+			'site_id'   => (int) $site_id,
+			'item_id'   => (int) $item_id,
+			'item_type' => (string) $type,
+			'lang_code' => (string) $lang,
+		);
+		return $group;
+	}
+
+	public function delete_relationship( $site_id, $item_id, $type = 'post' ) {
+		$this->deletes[] = array( $site_id, $item_id, $type );
+		unset( $this->assignments[ $this->key( $site_id, $item_id, $type ) ] );
+		return $this->delete_succeeds;
+	}
+
+	public function get_group_members_fresh( int $group_id, string $object_type = 'post' ): array {
+		return $this->members[ $group_id ][ $object_type ] ?? array();
+	}
+
+	public function get_translations( $site_id, $item_id, $type = 'post' ) {
+		$assignment = $this->assignments[ $this->key( $site_id, $item_id, $type ) ] ?? null;
+		return null === $assignment ? array() : array( $assignment );
+	}
+
+	private function key( $site_id, $item_id, $type ): string {
+		return (int) $site_id . ':' . (int) $item_id . ':' . (string) $type;
+	}
+}
+
 final class InternationalPanelTest extends TestCase {
 	private mixed $prior_database;
+	private array $previous_globals = array();
+	private array $previous_post = array();
 
 	protected function setUp(): void {
 		$this->prior_database = $GLOBALS['wpdb'] ?? null;
+		$this->previous_post  = $_POST;
+		foreach (
+			array(
+				'cybermaps_mock_blog_stack',
+				'cybermaps_mock_current_blog_id',
+				'cybermaps_mock_current_user_capabilities',
+				'cybermaps_mock_is_multisite',
+				'cybermaps_mock_options',
+				'cybermaps_mock_post_meta',
+				'cybermaps_mock_post_type_objects',
+				'cybermaps_mock_posts',
+				'cybermaps_mock_switched_blogs',
+			) as $key
+		) {
+			$this->previous_globals[ $key ] = $GLOBALS[ $key ] ?? null;
+		}
 		$GLOBALS['wpdb'] = (object) array( 'last_error' => '' );
+		$GLOBALS['cybermaps_mock_is_multisite'] = false;
+		$GLOBALS['cybermaps_mock_current_blog_id'] = 1;
+		$GLOBALS['cybermaps_mock_blog_stack'] = array();
+		$GLOBALS['cybermaps_mock_switched_blogs'] = array();
 	}
 
 	protected function tearDown(): void {
 		$GLOBALS['wpdb'] = $this->prior_database;
+		$_POST = $this->previous_post;
+		foreach ( $this->previous_globals as $key => $value ) {
+			if ( null === $value ) {
+				unset( $GLOBALS[ $key ] );
+			} else {
+				$GLOBALS[ $key ] = $value;
+			}
+		}
 	}
 
 	public function test_failed_relationship_write_preserves_existing_or_newly_verified_pause(): void {
-		$registry = new class() extends TranslationRegistry {
-			public function update_relationship( $group_id, $site_id, $item_id, $lang, $type = 'post' ) { return 0; }
-			public function delete_relationship( $site_id, $item_id, $type = 'post' ) { return false; }
-		};
+		$registry = new InternationalPanelRegistryStub();
+		$registry->seed_group(
+			9001,
+			array( array( 'blog_id' => 1, 'object_id' => 82, 'language_code' => 'fr-FR' ) )
+		);
+		$registry->update_succeeds = false;
+		$registry->delete_succeeds = false;
 		$this->prepare_save();
 		$panel = new InternationalPanel( $registry );
 		$method = new \ReflectionMethod( InternationalPanel::class, 'apply_relationship_action' );
@@ -36,15 +121,29 @@ final class InternationalPanelTest extends TestCase {
 	}
 
 	public function test_metadata_success_noop_failure_and_partial_outcomes_are_verified(): void {
-		$process = proc_open( array( PHP_BINARY, __DIR__ . '/fixtures/translation-persistence.php' ), array( 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes );
-		$this->assertIsResource( $process );
-		$output = stream_get_contents( $pipes[1] );
-		$error = stream_get_contents( $pipes[2] );
-		fclose( $pipes[1] );
-		fclose( $pipes[2] );
-		$this->assertSame( 0, proc_close( $process ), $error );
-		$this->assertSame( '', $error );
-		$cases = json_decode( $output, true, 512, JSON_THROW_ON_ERROR );
+		$fixture = (string) file_get_contents( __DIR__ . '/fixtures/translation-persistence.php' );
+		$needle  = "\t\t\tpublic function get_translations( \$site_id, \$item_id, \$type = 'post' )";
+		$seeded  = "\t\t\tpublic function get_group_members_fresh( int \$group_id, string \$object_type = 'post' ): array {\n" .
+			"\t\t\t\tunset( \$group_id, \$object_type );\n" .
+			"\t\t\t\treturn array( array( 'blog_id' => 1, 'object_id' => 82, 'language_code' => 'fr-FR' ) );\n" .
+			"\t\t\t}\n" .
+			$needle;
+		$this->assertStringContainsString( $needle, $fixture );
+		$fixture = str_replace( $needle, $seeded, $fixture );
+		$fixture = str_replace(
+			"require dirname( __DIR__, 2 ) . '/bootstrap.php';",
+			'require ' . var_export( dirname( __DIR__, 2 ) . '/tests/bootstrap.php', true ) . ';',
+			$fixture
+		);
+		$fixture = str_replace(
+			"\$GLOBALS['cybermaps_mock_posts'] = array( 81 => new \\WP_Post( array( 'ID' => 81, 'post_type' => 'post' ) ) );",
+			"\$GLOBALS['cybermaps_mock_posts'] = array( 81 => new \\WP_Post( array( 'ID' => 81, 'post_type' => 'post' ) ), 82 => new \\WP_Post( array( 'ID' => 82, 'post_type' => 'post' ) ) );",
+			$fixture
+		);
+		$result  = $this->run_php_script( $fixture );
+		$this->assertSame( 0, $result['exit'], $result['error'] );
+		$this->assertSame( '', $result['error'] );
+		$cases = json_decode( $result['output'], true, 512, JSON_THROW_ON_ERROR );
 		foreach ( array( 'unlink_success', 'unlink_already_paused', 'resume_success', 'resume_already_active', 'assign_success', 'create_success' ) as $name ) {
 			$this->assertSame( 200, $cases[$name]['status'], $name );
 		}
@@ -99,14 +198,11 @@ final class InternationalPanelTest extends TestCase {
 	}
 
 	public function test_create_and_assign_translation_controls_use_the_selected_group(): void {
-		$registry = new class() extends TranslationRegistry {
-			public array $updates = array();
-
-			public function update_relationship( $group_id, $site_id, $item_id, $lang, $type = 'post' ) {
-				$this->updates[] = array( $group_id, $site_id, $item_id, $lang, $type );
-				return $group_id > 0 ? (int) $group_id : 9002;
-			}
-		};
+		$registry = new InternationalPanelRegistryStub();
+		$registry->seed_group(
+			9001,
+			array( array( 'blog_id' => 1, 'object_id' => 82, 'language_code' => 'fr-FR' ) )
+		);
 		$this->prepare_save();
 
 		$_POST = array(
@@ -127,14 +223,7 @@ final class InternationalPanelTest extends TestCase {
 	}
 
 	public function test_unlink_and_resume_controls_change_only_their_translation_sync_state(): void {
-		$registry = new class() extends TranslationRegistry {
-			public array $deletes = array();
-
-			public function delete_relationship( $site_id, $item_id, $type = 'post' ) {
-				$this->deletes[] = array( $site_id, $item_id, $type );
-				return true;
-			}
-		};
+		$registry = new InternationalPanelRegistryStub();
 		$this->prepare_save();
 		$_POST = array(
 			'cybermaps_international_nonce' => wp_create_nonce( 'cybermaps_international_save' ),
@@ -172,6 +261,101 @@ final class InternationalPanelTest extends TestCase {
 		);
 	}
 
+	public function test_unchanged_cross_site_classic_save_does_not_require_remote_authorization(): void {
+		$registry = new InternationalPanelRegistryStub();
+		$registry->seed_group(
+			9001,
+			array(
+				array( 'blog_id' => 1, 'object_id' => 81, 'language_code' => 'en-US' ),
+				array( 'blog_id' => 2, 'object_id' => 202, 'language_code' => 'fr-FR' ),
+			)
+		);
+		$this->prepare_save();
+		$GLOBALS['cybermaps_mock_is_multisite'] = true;
+		$_POST = array(
+			'cybermaps_international_nonce' => wp_create_nonce( 'cybermaps_international_save' ),
+			'cybermaps_group_id'            => '9001',
+		);
+
+		( new InternationalPanel( $registry ) )->save_meta_box_data( 81 );
+
+		self::assertSame( array( array( 9001, 1, 81, 'en-US', 'post' ) ), $registry->updates );
+
+		$GLOBALS['cybermaps_mock_options']['cybermaps_settings']['site_language'] = 'de-DE';
+		( new InternationalPanel( $registry ) )->save_meta_box_data( 81 );
+		self::assertSame( array( 9001, 1, 81, 'de-DE', 'post' ), $registry->updates[1] );
+		self::assertSame( array(), $GLOBALS['cybermaps_mock_switched_blogs'] );
+	}
+
+	public function test_cross_site_capability_fallback_restores_the_current_blog(): void {
+		$registry = new InternationalPanelRegistryStub();
+		$registry->seed_group(
+			9001,
+			array( array( 'blog_id' => 2, 'object_id' => 202, 'language_code' => 'fr-FR' ) )
+		);
+		$this->prepare_save();
+		$GLOBALS['cybermaps_mock_is_multisite'] = true;
+		$method = new \ReflectionMethod( InternationalPanel::class, 'apply_relationship_action' );
+
+		self::assertTrue( $method->invoke( new InternationalPanel( $registry ), 81, 'assign', 9001, 'en-US' ) );
+		self::assertSame( array( 2 ), $GLOBALS['cybermaps_mock_switched_blogs'] );
+		self::assertSame( 1, get_current_blog_id() );
+		self::assertSame( array(), $GLOBALS['cybermaps_mock_blog_stack'] );
+	}
+
+	public function test_create_action_discards_a_typed_group_identifier(): void {
+		$registry = new InternationalPanelRegistryStub();
+		$this->prepare_save();
+		$method = new \ReflectionMethod( InternationalPanel::class, 'apply_relationship_action' );
+
+		self::assertTrue( $method->invoke( new InternationalPanel( $registry ), 81, 'create', 9001, 'en-US' ) );
+		self::assertSame( array( array( 0, 1, 81, 'en-US', 'post' ) ), $registry->updates );
+		self::assertSame( 9002, $registry->get_translations( 1, 81 )[0]['group_id'] );
+
+		$script = (string) file_get_contents( dirname( __DIR__, 2 ) . '/assets/js/sitemap-exclusion.js' );
+		self::assertStringContainsString( "group_id: 'create' === action ? 0", $script );
+	}
+
+	public function test_classic_editor_validation_errors_keep_specific_status_and_message(): void {
+		$result = $this->run_php_script( $this->classic_validation_harness_script() );
+		$this->assertSame( 0, $result['exit'], $result['error'] );
+		$this->assertSame( '', $result['error'] );
+		$case = json_decode( $result['output'], true, 512, JSON_THROW_ON_ERROR );
+
+		$this->assertSame( 404, $case['status'] );
+		$this->assertStringContainsString( 'does not exist', $case['message'] );
+		$this->assertSame( 0, $case['updates'] );
+	}
+
+	public function test_rest_assignment_security_errors_and_authorized_joins_are_actionable(): void {
+		$result = $this->run_php_script( $this->rest_security_harness_script() );
+		$this->assertSame( 0, $result['exit'], $result['error'] );
+		$this->assertSame( '', $result['error'] );
+		$cases = json_decode( $result['output'], true, 512, JSON_THROW_ON_ERROR );
+
+		$this->assertSame( 403, $cases['site_scoped_rejected']['status'] );
+		$this->assertSame( 0, $cases['site_scoped_rejected']['updates'] );
+		$this->assertStringContainsString( 'cannot edit every post', $cases['site_scoped_rejected']['message'] );
+		$this->assertSame( 403, $cases['partial_access_rejected']['status'] );
+		$this->assertSame( 0, $cases['partial_access_rejected']['updates'] );
+
+		$this->assertSame( 200, $cases['network_admin_allowed']['status'] );
+		$this->assertSame( array( 9001 ), $cases['network_admin_allowed']['update_groups'] );
+		$this->assertSame( 200, $cases['multisite_editor_allowed']['status'] );
+		$this->assertSame( array( 9001 ), $cases['multisite_editor_allowed']['update_groups'] );
+
+		$this->assertSame( 404, $cases['missing_group']['status'] );
+		$this->assertSame( 0, $cases['missing_group']['updates'] );
+		$this->assertStringContainsString( 'does not exist', $cases['missing_group']['message'] );
+
+		$this->assertSame( 400, $cases['duplicate_language']['status'] );
+		$this->assertSame( 0, $cases['duplicate_language']['updates'] );
+		$this->assertStringContainsString( 'already contains', $cases['duplicate_language']['message'] );
+
+		$this->assertSame( 200, $cases['create_ignores_typed_group']['status'] );
+		$this->assertSame( array( 0 ), $cases['create_ignores_typed_group']['update_groups'] );
+	}
+
 	private function prepare_save(): void {
 		$_POST = array();
 		$GLOBALS['cybermaps_mock_options'] = array(
@@ -184,6 +368,224 @@ final class InternationalPanelTest extends TestCase {
 		);
 		$GLOBALS['cybermaps_mock_posts'] = array(
 			81 => new \WP_Post( array( 'ID' => 81, 'post_type' => 'post' ) ),
+			82 => new \WP_Post( array( 'ID' => 82, 'post_type' => 'post' ) ),
 		);
+	}
+
+	/**
+	 * Execute one isolated PHP script through stdin and capture its result.
+	 *
+	 * @return array{output:string,error:string,exit:int}
+	 */
+	private function run_php_script( string $script ): array {
+		$process = proc_open(
+			array( PHP_BINARY ),
+			array(
+				0 => array( 'pipe', 'r' ),
+				1 => array( 'pipe', 'w' ),
+				2 => array( 'pipe', 'w' ),
+			),
+			$pipes
+		);
+		$this->assertIsResource( $process );
+		fwrite( $pipes[0], $script );
+		fclose( $pipes[0] );
+		$output = (string) stream_get_contents( $pipes[1] );
+		$error  = (string) stream_get_contents( $pipes[2] );
+		fclose( $pipes[1] );
+		fclose( $pipes[2] );
+		return array(
+			'output' => $output,
+			'error'  => $error,
+			'exit'   => proc_close( $process ),
+		);
+	}
+
+	/** Build an isolated classic-editor harness with an inspectable wp_die boundary. */
+	private function classic_validation_harness_script(): string {
+		$bootstrap = dirname( __DIR__, 2 ) . '/tests/bootstrap.php';
+		$script    = <<<'SCRIPT'
+<?php
+declare(strict_types=1);
+
+namespace Cybermaps\Admin {
+	function wp_die( $message, $title, $args ): never {
+		throw new \RuntimeException( (string) $message, (int) ( $args['response'] ?? 0 ) );
+	}
+}
+
+namespace {
+	require '__BOOTSTRAP__';
+
+	class ClassicHarnessRegistry extends \Cybermaps\Core\TranslationRegistry {
+		public array $updates = array();
+		public function update_relationship( $group_id, $site_id, $item_id, $lang, $type = 'post' ) {
+			$this->updates[] = array( $group_id, $site_id, $item_id, $lang, $type );
+			return 9001;
+		}
+		public function get_group_members_fresh( int $group_id, string $object_type = 'post' ): array {
+			unset( $group_id, $object_type );
+			return array();
+		}
+	}
+
+	$GLOBALS['cybermaps_mock_options'] = array(
+		'cybermaps_settings' => array( 'enable_translation_integrations' => '1', 'site_language' => 'en-US' ),
+	);
+	$GLOBALS['cybermaps_mock_current_user_capabilities'] = array( 'edit_post' );
+	$GLOBALS['cybermaps_mock_post_meta'] = array();
+	$GLOBALS['cybermaps_mock_post_type_objects'] = array(
+		'post' => (object) array( 'name' => 'post', 'public' => true ),
+	);
+	$GLOBALS['cybermaps_mock_posts'] = array(
+		81 => new \WP_Post( array( 'ID' => 81, 'post_type' => 'post' ) ),
+	);
+	$GLOBALS['wpdb'] = (object) array( 'last_error' => '' );
+	$_POST = array(
+		'cybermaps_international_nonce' => wp_create_nonce( 'cybermaps_international_save' ),
+		'cybermaps_group_id' => '9001',
+	);
+	$registry = new ClassicHarnessRegistry();
+	$status = 200;
+	$message = '';
+	try {
+		( new \Cybermaps\Admin\InternationalPanel( $registry ) )->save_meta_box_data( 81 );
+	} catch ( \RuntimeException $error ) {
+		$status = $error->getCode();
+		$message = $error->getMessage();
+	}
+	echo json_encode(
+		array(
+			'status' => $status,
+			'message' => $message,
+			'updates' => count( $registry->updates ),
+		)
+	);
+}
+SCRIPT;
+		return str_replace( '__BOOTSTRAP__', $bootstrap, $script );
+	}
+
+	/** Build an isolated REST security harness with inspectable WP_Error data. */
+	private function rest_security_harness_script(): string {
+		$bootstrap = dirname( __DIR__, 2 ) . '/tests/bootstrap.php';
+		$script    = <<<'SCRIPT'
+<?php
+declare(strict_types=1);
+
+class WP_Error {
+	public function __construct( private string $code = '', private string $message = '', private array $data = array() ) {}
+	public function get_error_code(): string { return $this->code; }
+	public function get_error_data(): array { return $this->data; }
+	public function get_error_message(): string { return $this->message; }
+}
+
+function current_user_can_for_site( $blog_id, $capability, ...$args ) {
+	$object_id = (int) ( $args[0] ?? 0 );
+	return ! empty( $GLOBALS['harness_remote_edit'][ (int) $blog_id ][ $object_id ] )
+		&& in_array( (string) $capability, array( 'edit_post' ), true );
+}
+
+require '__BOOTSTRAP__';
+
+class HarnessRegistry extends \Cybermaps\Core\TranslationRegistry {
+	public array $updates = array();
+	private int $assigned_group = 0;
+
+	public function __construct( private array $members ) {}
+
+	public function update_relationship( $group_id, $site_id, $item_id, $lang, $type = 'post' ) {
+		$this->updates[] = array( (int) $group_id, (int) $site_id, (int) $item_id, (string) $lang, (string) $type );
+		$this->assigned_group = $group_id > 0 ? (int) $group_id : 9100;
+		return $this->assigned_group;
+	}
+
+	public function get_group_members_fresh( int $group_id, string $object_type = 'post' ): array {
+		unset( $object_type );
+		return $this->members[ $group_id ] ?? array();
+	}
+
+	public function get_translations( $site_id, $item_id, $type = 'post' ) {
+		unset( $site_id, $item_id, $type );
+		return $this->assigned_group > 0 ? array( array( 'group_id' => $this->assigned_group ) ) : array();
+	}
+}
+
+function harness_case( string $action, int $typed_group, array $members, bool $network_admin, array $remote_edit, string $site_language ): array {
+	$GLOBALS['cybermaps_mock_options'] = array(
+		'cybermaps_settings' => array(
+			'enable_translation_integrations' => '1',
+			'site_language' => $site_language,
+		),
+	);
+	$GLOBALS['cybermaps_mock_current_user_capabilities'] = $network_admin
+		? array( 'edit_post', 'manage_network' )
+		: array( 'edit_post' );
+	$GLOBALS['cybermaps_mock_post_meta'] = array();
+	$GLOBALS['cybermaps_mock_post_type_objects'] = array(
+		'post' => (object) array( 'name' => 'post', 'public' => true ),
+	);
+	$GLOBALS['cybermaps_mock_posts'] = array(
+		81 => new \WP_Post( array( 'ID' => 81, 'post_type' => 'post' ) ),
+	);
+	$GLOBALS['cybermaps_mock_is_multisite'] = true;
+	$GLOBALS['cybermaps_mock_current_blog_id'] = 1;
+	$GLOBALS['cybermaps_mock_blog_stack'] = array();
+	$GLOBALS['cybermaps_mock_switched_blogs'] = array();
+	$GLOBALS['harness_remote_edit'] = $remote_edit;
+	$GLOBALS['wpdb'] = (object) array( 'last_error' => '' );
+
+	$registry = new HarnessRegistry( array( $typed_group => $members ) );
+	$panel = new \Cybermaps\Admin\InternationalPanel( $registry );
+	$request = new class( $action, $typed_group ) {
+		public function __construct( private string $action, private int $group_id ) {}
+		public function get_param( string $key ): int|string {
+			return match ( $key ) {
+				'post_id' => 81,
+				'group_id' => $this->group_id,
+				default => $this->action,
+			};
+		}
+	};
+	$response = $panel->handle_editor_update( $request );
+	$result = array(
+		'updates' => count( $registry->updates ),
+		'update_groups' => array_map( static fn( array $update ): int => $update[0], $registry->updates ),
+		'message' => '',
+	);
+	if ( is_wp_error( $response ) ) {
+		$result['status'] = (int) ( $response->get_error_data()['status'] ?? 0 );
+		$result['message'] = $response->get_error_message();
+		return $result;
+	}
+	$result['status'] = $response->get_status();
+	return $result;
+}
+
+$cross_site_members = array(
+	array( 'blog_id' => 2, 'object_id' => 202, 'language_code' => 'fr-FR' ),
+	array( 'blog_id' => 3, 'object_id' => 81, 'language_code' => '' ),
+);
+$partial_access = array( 2 => array( 202 => true ) );
+$full_access = $partial_access + array( 3 => array( 81 => true ) );
+$results = array(
+	'site_scoped_rejected' => harness_case( 'assign', 9001, $cross_site_members, false, array(), 'en-US' ),
+	'partial_access_rejected' => harness_case( 'assign', 9001, $cross_site_members, false, $partial_access, 'en-US' ),
+	'network_admin_allowed' => harness_case( 'assign', 9001, $cross_site_members, true, array(), 'en-US' ),
+	'multisite_editor_allowed' => harness_case( 'assign', 9001, $cross_site_members, false, $full_access, 'en-US' ),
+	'missing_group' => harness_case( 'assign', 9001, array(), false, $full_access, 'en-US' ),
+	'duplicate_language' => harness_case(
+		'assign',
+		9001,
+		array( array( 'blog_id' => 2, 'object_id' => 202, 'language_code' => 'en-US' ) ),
+		false,
+		$full_access,
+		'en_us'
+	),
+	'create_ignores_typed_group' => harness_case( 'create', 9001, $cross_site_members, false, array(), 'en-US' ),
+);
+echo json_encode( $results );
+SCRIPT;
+		return str_replace( '__BOOTSTRAP__', $bootstrap, $script );
 	}
 }

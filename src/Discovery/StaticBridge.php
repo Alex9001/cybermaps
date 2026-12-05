@@ -38,6 +38,7 @@ class StaticBridge {
 	private const TIME_SENSITIVE_RETRY_DELAY         = HOUR_IN_SECONDS;
 	private const INTENT_RECOVERY_NONCE_ACTION       = 'cybermaps_recover_static_intent_';
 	private const OWNERSHIP_VERIFICATION_MAX_BYTES   = 16 * 1024 * 1024;
+	private const COMPATIBILITY_MAX_BYTES            = 4 * 1024 * 1024;
 	private const SYNC_MAX_WRITES_PER_RUN            = 250;
 	private const SYNC_MAX_RUNTIME_SECONDS           = 20;
 	private const TRANSITION_CANDIDATE_LIMIT         = 10;
@@ -67,6 +68,9 @@ class StaticBridge {
 	 * @var array<string, mixed>
 	 */
 	private array $last_write_result = array();
+
+	/** Canonical paths for configured roots encountered while holding this lease. */
+	private array $operation_roots = array();
 
 	private OptionLeaseLock $operation_lock;
 	private StaticOwnershipStore $ownership_store;
@@ -368,31 +372,27 @@ class StaticBridge {
 			return null;
 		}
 		$generation = $this->get_generation();
-		if ( $generation < 0 || ! $this->load_filesystem_api() || ! \WP_Filesystem() ) {
+		if ( $generation < 0 || ! $this->initialize_direct_filesystem() ) {
 			return null;
 		}
 		$privacy    = GuardedPublicationCache::privacy_generation();
 		$key        = GuardedPublicationCache::key( $filename, $generation, $privacy );
 		$resolution = $this->resolve_file_path( $key );
-		$body       = $this->read_verified_cached_file( $key, (string) $resolution['path'] );
+		$body       = $this->read_verified_cached_file( $key, $resolution );
 		return $generation === $this->get_generation() && GuardedPublicationCache::privacy_generation() === $privacy ? $body : null;
 	}
 
 	/** An absent, changed or oversized backing file is a cache miss. */
-	private function read_verified_cached_file( string $key, string $path ): ?string {
+	private function read_verified_cached_file( string $key, array $resolution ): ?string {
 		global $wp_filesystem;
-		if ( '' === $path || is_link( $path ) || ! $wp_filesystem->is_readable( $path ) ) {
-			return null;
-		}
-		$size = $wp_filesystem->size( $path );
-		if ( ! is_int( $size ) || ! GuardedPublicationCache::can_read_body( $size ) ) {
+		if ( '' === $resolution['path'] ) {
 			return null;
 		}
 		$hash = $this->ownership_store->get_hash( $key );
 		if ( null === $hash ) {
 			return null;
 		}
-		$body = $wp_filesystem->get_contents( $path );
+		$body = $this->read_ownership_body( $key, $resolution['path'], $resolution['root'], $wp_filesystem );
 		return is_string( $body ) && hash_equals( $hash, md5( $body ) ) ? $body : null;
 	}
 
@@ -441,7 +441,7 @@ class StaticBridge {
 
 		$resolution = $this->resolve_file_path( $this->publication_key( $filename ) );
 		$path       = (string) ( $resolution['path'] ?? '' );
-		if ( '' === $path || ! $this->load_filesystem_api() || ! \WP_Filesystem() ) {
+		if ( '' === $path || ! $this->initialize_direct_filesystem() ) {
 			return false;
 		}
 
@@ -504,7 +504,10 @@ class StaticBridge {
 	private function retire_previous_public_target( string $filename ): bool {
 		$resolution = $this->resolve_file_path( $filename );
 		$path       = (string) $resolution['path'];
-		if ( '' === $path || ! file_exists( $path ) ) {
+		if ( '' === $path ) {
+			return $this->complete_write_attempt( false, $filename, $resolution['status'] ?? 'skipped', $resolution['reason'], $resolution['message'], '', array(), true );
+		}
+		if ( GuardedPublicationCache::target_missing( $path, $resolution['root'] ) ) {
 			return true;
 		}
 		$result = $this->purge_owned_paths_unlocked( array( $filename ), true );
@@ -567,16 +570,9 @@ class StaticBridge {
 	 * @return bool|null Terminal result, or null to continue.
 	 */
 	private function prepare_write_context( array &$state ): ?bool {
-		$filename            =& $state['filename'];
-		$content             =& $state['content'];
-		$path                =& $state['path'];
-		$filesystem          =& $state['filesystem'];
-		$new_hash            =& $state['new_hash'];
-		$recorded_hash       =& $state['recorded_hash'];
-		$recorded_generation =& $state['recorded_generation'];
-		$has_valid_record    =& $state['has_valid_record'];
-		$target_exists       =& $state['target_exists'];
-		$previous_contents   =& $state['previous_contents'];
+		$filename =& $state['filename'];
+		$content  =& $state['content'];
+		$path     =& $state['path'];
 
 		if ( ! \is_string( $filename ) || ! $this->is_safe_generated_path( $filename ) ) {
 			return $this->complete_write_attempt(
@@ -605,10 +601,8 @@ class StaticBridge {
 				false
 			);
 		}
-		if (
-			$this->is_full_llms_generated_path( $filename )
-			&& \strlen( $content ) > LLMS::FULL_OUTPUT_MAX_BYTES
-		) {
+		$limit = $this->verification_limit( $filename );
+		if ( \strlen( $content ) > $limit ) {
 			return $this->complete_write_attempt(
 				false,
 				$filename,
@@ -617,11 +611,11 @@ class StaticBridge {
 				(
 					new PublicationSizeLimitException(
 						\basename( $filename ),
-						LLMS::FULL_OUTPUT_MAX_BYTES
+						$limit
 					)
 				)->getMessage(),
 				'',
-				array( 'max_bytes' => LLMS::FULL_OUTPUT_MAX_BYTES ),
+				array( 'max_bytes' => $limit ),
 				true
 			);
 		}
@@ -649,7 +643,7 @@ class StaticBridge {
 			return $this->complete_write_attempt(
 				false,
 				$filename,
-				'skipped',
+				$resolution['status'] ?? 'skipped',
 				$reason,
 				(string) ( $resolution['message'] ?? __( 'The physical publication root could not be resolved safely.', 'cybermaps' ) ),
 				'',
@@ -657,9 +651,17 @@ class StaticBridge {
 				true
 			);
 		}
-		$path = (string) $resolution['path'];
+		$path          = (string) $resolution['path'];
+		$state['root'] = $resolution['root'];
 
-		if ( ! \WP_Filesystem() ) {
+		return $this->initialize_write_filesystem( $state );
+	}
+
+	private function initialize_write_filesystem( array &$state ): ?bool {
+		global $wp_filesystem;
+		$filename = $state['filename'];
+		$path     = $state['path'];
+		if ( ! $this->initialize_direct_filesystem() ) {
 			return $this->complete_write_attempt(
 				false,
 				$filename,
@@ -672,15 +674,14 @@ class StaticBridge {
 			);
 		}
 
-		global $wp_filesystem;
-		$filesystem          = $wp_filesystem;
-		$new_hash            = \md5( $content );
-		$recorded_hash       = $this->ownership_store->get_hash( $filename );
-		$recorded_generation = $this->ownership_store->get_generation( $filename );
-		$has_valid_record    = \is_string( $recorded_hash )
-			&& 1 === \preg_match( '/^[a-f0-9]{32}$/i', $recorded_hash );
-		$target_exists       = $wp_filesystem->exists( $path );
-		$previous_contents   = null;
+		$state['filesystem']          = $wp_filesystem;
+		$state['new_hash']            = \md5( $state['content'] );
+		$state['recorded_hash']       = $this->ownership_store->get_hash( $filename );
+		$state['recorded_generation'] = $this->ownership_store->get_generation( $filename );
+		$state['has_valid_record']    = \is_string( $state['recorded_hash'] )
+			&& 1 === \preg_match( '/^[a-f0-9]{32}$/i', $state['recorded_hash'] );
+		$state['target_exists']       = ! GuardedPublicationCache::target_missing( $path, $state['root'] );
+		$state['previous_contents']   = null;
 		return null;
 	}
 
@@ -702,11 +703,7 @@ class StaticBridge {
 		$previous_contents =& $state['previous_contents'];
 
 		if ( $target_exists ) {
-			$verification_issue = $this->get_ownership_verification_issue(
-				$filename,
-				$path,
-				$wp_filesystem
-			);
+			$current_contents = $this->read_ownership_body( $filename, $path, $state['root'], $wp_filesystem, $verification_issue );
 			if ( null !== $verification_issue ) {
 				return $this->complete_write_attempt(
 					false,
@@ -724,7 +721,6 @@ class StaticBridge {
 				);
 			}
 
-			$current_contents = $wp_filesystem->get_contents( $path );
 			if ( false === $current_contents ) {
 				return $this->complete_write_attempt(
 					false,
@@ -832,19 +828,8 @@ class StaticBridge {
 
 		$dir = \dirname( $path );
 
-		if ( ! $wp_filesystem->is_dir( $dir ) ) {
-			if ( ! \wp_mkdir_p( $dir ) ) {
-				return $this->complete_write_attempt(
-					false,
-					$filename,
-					'error',
-					'directory_create_failed',
-					__( 'The destination directory could not be created.', 'cybermaps' ),
-					$path,
-					array(),
-					true
-				);
-			}
+		if ( ! $this->ensure_publication_parent( $wp_filesystem, $path, $state['root'] ) ) {
+			return $this->complete_write_attempt( false, $filename, 'conflict', 'directory_create_failed', __( 'The destination directory could not be prepared safely.', 'cybermaps' ), $path, array(), true );
 		}
 
 		if ( ! $wp_filesystem->is_writable( $dir ) ) {
@@ -860,22 +845,8 @@ class StaticBridge {
 			);
 		}
 
-		$tmp_file = \wp_tempnam( $filename, \rtrim( $dir, '/\\' ) . '/' );
-		if ( ! $tmp_file ) {
-			return $this->complete_write_attempt(
-				false,
-				$filename,
-				'error',
-				'temporary_file_failed',
-				__( 'A temporary file could not be created.', 'cybermaps' ),
-				$path,
-				array(),
-				true
-			);
-		}
-
-		if ( ! $wp_filesystem->put_contents( $tmp_file, $content, 0644 ) ) {
-			\wp_delete_file( $tmp_file );
+		$tmp_file = $this->write_temporary_body( $wp_filesystem, $path, $state['root'], $content );
+		if ( false === $tmp_file ) {
 			return $this->complete_write_attempt(
 				false,
 				$filename,
@@ -890,7 +861,7 @@ class StaticBridge {
 
 		$blocked_reason = $this->get_write_block_reason( $filename );
 		if ( null !== $blocked_reason ) {
-			\wp_delete_file( $tmp_file );
+			$this->delete_temporary_file( $state['filesystem'], $tmp_file, $state['root'] );
 			return $this->complete_write_attempt(
 				false,
 				$filename,
@@ -901,6 +872,51 @@ class StaticBridge {
 			);
 		}
 		return null;
+	}
+
+	/** Create missing directories one at a time beneath the pinned root. */
+	private function ensure_publication_parent( object $filesystem, string $path, string $root ): bool {
+		if ( 'direct' !== ( $filesystem->method ?? '' ) || null !== GuardedPublicationCache::local_path_integrity_issue( $path, $root, false, false ) ) {
+			return false;
+		}
+		$parent = dirname( $path );
+		if ( $filesystem->is_dir( $parent ) ) {
+			return null === GuardedPublicationCache::local_path_integrity_issue( $path, $root, false );
+		}
+		if ( $parent === $root || ! $this->ensure_publication_parent( $filesystem, $parent, $root ) ) {
+			return false;
+		}
+		return GuardedPublicationCache::target_missing( $parent, $root )
+			&& null === GuardedPublicationCache::local_path_integrity_issue( $parent, $root, false )
+			&& $filesystem->mkdir( $parent );
+	}
+
+	/** Use a fresh sibling name so both sides of a move share a checked parent. */
+	private function write_temporary_body( object $filesystem, string $path, string $root, string $body ): string|false {
+		$temp = dirname( $path ) . '/.cybermaps-' . wp_generate_uuid4() . '.tmp';
+		if ( ! GuardedPublicationCache::target_missing( $temp, $root ) || null !== GuardedPublicationCache::local_path_integrity_issue( $temp, $root, false ) ) {
+			return false;
+		}
+		if ( ! $filesystem->put_contents( $temp, $body, 0644 ) ) {
+			$this->delete_temporary_file( $filesystem, $temp, $root );
+			return false;
+		}
+		return $temp;
+	}
+
+	private function delete_temporary_file( object $filesystem, string $path, string $root ): void {
+		if ( null === GuardedPublicationCache::local_path_integrity_issue( $path, $root, true ) ) {
+			$filesystem->delete( $path, false, 'f' );
+		}
+	}
+
+	private function destination_matches( object $filesystem, string $filename, string $path, string $root, ?string $expected_hash ): bool {
+		if ( null === $expected_hash ) {
+			return GuardedPublicationCache::target_missing( $path, $root );
+		}
+		$current = $this->read_ownership_body( $filename, $path, $root, $filesystem );
+		return false !== $current && hash_equals( strtolower( $expected_hash ), md5( $current ) )
+			&& null === GuardedPublicationCache::local_path_integrity_issue( $path, $root, true );
 	}
 
 	/**
@@ -923,9 +939,9 @@ class StaticBridge {
 		// Re-check ownership immediately before the destructive move. This closes
 		// the common race where another process creates or edits the target while
 		// Cybermaps is preparing its temporary file.
-		$exists_before_move = $wp_filesystem->exists( $path );
+		$exists_before_move = ! GuardedPublicationCache::target_missing( $path, $state['root'] );
 		if ( ! $target_exists && $exists_before_move ) {
-			\wp_delete_file( $tmp_file );
+			$this->delete_temporary_file( $state['filesystem'], $tmp_file, $state['root'] );
 			return $this->complete_write_attempt(
 				false,
 				$filename,
@@ -939,19 +955,15 @@ class StaticBridge {
 		}
 
 		if ( $target_exists && $exists_before_move ) {
-			$verification_issue = $this->get_ownership_verification_issue(
-				$filename,
-				$path,
-				$wp_filesystem
-			);
+			$current_contents = $this->read_ownership_body( $filename, $path, $state['root'], $wp_filesystem, $verification_issue );
 			if ( null !== $verification_issue ) {
-				\wp_delete_file( $tmp_file );
+				$this->delete_temporary_file( $state['filesystem'], $tmp_file, $state['root'] );
 				return $this->complete_write_attempt(
 					false,
 					$filename,
 					'conflict',
-					'target_too_large_to_verify_during_write',
-					__( 'The destination became too large to verify safely during generation and was not overwritten.', 'cybermaps' ),
+					$verification_issue['code'],
+					$verification_issue['message'],
 					$path,
 					array(
 						'recorded_hash' => $has_valid_record ? \strtolower( (string) $recorded_hash ) : '',
@@ -962,14 +974,13 @@ class StaticBridge {
 				);
 			}
 
-			$current_contents = $wp_filesystem->get_contents( $path );
-			$current_hash     = false === $current_contents ? '' : \md5( $current_contents );
+			$current_hash = false === $current_contents ? '' : \md5( $current_contents );
 			if (
 				false === $current_contents
 				|| ! $has_valid_record
 				|| ! \hash_equals( \strtolower( (string) $recorded_hash ), $current_hash )
 			) {
-				\wp_delete_file( $tmp_file );
+				$this->delete_temporary_file( $state['filesystem'], $tmp_file, $state['root'] );
 				return $this->complete_write_attempt(
 					false,
 					$filename,
@@ -989,7 +1000,7 @@ class StaticBridge {
 
 		$blocked_reason = $this->get_write_block_reason( $filename );
 		if ( null !== $blocked_reason ) {
-			\wp_delete_file( $tmp_file );
+			$this->delete_temporary_file( $state['filesystem'], $tmp_file, $state['root'] );
 			return $this->complete_write_attempt(
 				false,
 				$filename,
@@ -1011,7 +1022,6 @@ class StaticBridge {
 	private function checkpoint_write_intent( array &$state ): ?bool {
 		$filename            =& $state['filename'];
 		$path                =& $state['path'];
-		$tmp_file            =& $state['tmp_file'];
 		$new_hash            =& $state['new_hash'];
 		$recorded_hash       =& $state['recorded_hash'];
 		$recorded_generation =& $state['recorded_generation'];
@@ -1024,7 +1034,7 @@ class StaticBridge {
 			|| null === $this->operation_generation
 			|| $ownership_epoch < 0
 		) {
-			\wp_delete_file( $tmp_file );
+			$this->delete_temporary_file( $state['filesystem'], $state['tmp_file'], $state['root'] );
 			return $this->complete_write_attempt(
 				false,
 				$filename,
@@ -1047,7 +1057,7 @@ class StaticBridge {
 			$this->operation_lock_token
 		);
 		if ( null === $write_intent ) {
-			\wp_delete_file( $tmp_file );
+			$this->delete_temporary_file( $state['filesystem'], $state['tmp_file'], $state['root'] );
 			$this->sync_deferred = true;
 			$this->schedule_retry();
 			return $this->complete_write_attempt(
@@ -1063,7 +1073,7 @@ class StaticBridge {
 		}
 		if ( ! $this->maintain_operation_lock() ) {
 			return $this->stop_prepared_write_before_move(
-				$tmp_file,
+				$state,
 				$filename,
 				$path,
 				'operation_lock_lost',
@@ -1072,7 +1082,7 @@ class StaticBridge {
 		}
 		if ( ! StaticWriteIntentStore::matches_lease_token( $write_intent, $this->operation_lock_token ) ) {
 			return $this->stop_prepared_write_before_move(
-				$tmp_file,
+				$state,
 				$filename,
 				$path,
 				'write_intent_lease_mismatch',
@@ -1081,7 +1091,7 @@ class StaticBridge {
 		}
 		if ( ! $this->maintain_operation_lock() ) {
 			return $this->stop_prepared_write_before_move(
-				$tmp_file,
+				$state,
 				$filename,
 				$path,
 				'operation_lock_lost',
@@ -1108,9 +1118,15 @@ class StaticBridge {
 		$previous_contents  =& $state['previous_contents'];
 		$write_intent       =& $state['write_intent'];
 
+		if ( ! $this->destination_matches( $wp_filesystem, $filename, $path, $state['root'], $target_exists ? $state['recorded_hash'] : null )
+			|| null !== GuardedPublicationCache::local_path_integrity_issue( $tmp_file, $state['root'], true )
+			|| null !== GuardedPublicationCache::local_path_integrity_issue( $path, $state['root'], $target_exists ) ) {
+			$this->delete_temporary_file( $wp_filesystem, $tmp_file, $state['root'] );
+			return $this->defer_conflicted_write( $filename, $path, 'target_changed_during_write', __( 'The publication path changed before the move. Its recovery intent was retained.', 'cybermaps' ) );
+		}
 		$success = $wp_filesystem->move( $tmp_file, $path, $exists_before_move );
 		if ( ! $success ) {
-			\wp_delete_file( $tmp_file );
+			$this->delete_temporary_file( $state['filesystem'], $tmp_file, $state['root'] );
 			$this->sync_deferred = true;
 			$this->schedule_retry();
 			return $this->complete_write_attempt(
@@ -1125,17 +1141,21 @@ class StaticBridge {
 			);
 		}
 
-		$written_contents = $wp_filesystem->get_contents( $path );
+		$written_contents = $this->read_ownership_body( $filename, $path, $state['root'], $wp_filesystem, $issue );
+		if ( null !== $issue ) {
+			return $this->defer_conflicted_write( $filename, $path, $issue['code'], $issue['message'] );
+		}
 		if ( false === $written_contents || ! \hash_equals( $new_hash, \md5( $written_contents ) ) ) {
 			$rolled_back    = $this->rollback_uncheckpointed_write(
 				$filename,
 				$path,
+				$state['root'],
 				$new_hash,
 				$target_exists,
 				$previous_contents
 			);
 			$intent_cleared = $rolled_back && $this->clear_recovered_write_intent( $write_intent );
-			if ( $rolled_back && ! $intent_cleared ) {
+			if ( ! $intent_cleared ) {
 				$this->sync_deferred = true;
 				$this->schedule_retry();
 			}
@@ -1159,6 +1179,13 @@ class StaticBridge {
 		return null;
 	}
 
+	/** Stop the current sync until the retained write intent can be recovered. */
+	private function defer_conflicted_write( string $filename, string $path, string $code, string $message ): bool {
+		$this->sync_deferred = true;
+		$this->schedule_retry();
+		return $this->complete_write_attempt( false, $filename, 'conflict', $code, $message, $path, array( 'intent_pending' => true ), true );
+	}
+
 	/**
 	 * Handle cancellation after publication but before ownership checkpointing.
 	 *
@@ -1180,6 +1207,7 @@ class StaticBridge {
 				$rolled_back = $this->rollback_uncheckpointed_write(
 					$filename,
 					$path,
+					$state['root'],
 					$new_hash,
 					$target_exists,
 					$previous_contents
@@ -1252,6 +1280,7 @@ class StaticBridge {
 			$rolled_back = $this->rollback_checkpointed_write(
 				$filename,
 				$path,
+				$state['root'],
 				$new_hash,
 				$target_exists,
 				$previous_contents,
@@ -1309,6 +1338,7 @@ class StaticBridge {
 				$rolled_back = $this->rollback_checkpointed_write(
 					$filename,
 					$path,
+					$state['root'],
 					$new_hash,
 					$target_exists,
 					$previous_contents,
@@ -2491,7 +2521,7 @@ class StaticBridge {
 		if ( $shard >= StaticOwnershipStore::SHARD_COUNT ) {
 			return true;
 		}
-		if ( ! $this->load_filesystem_api() || ! \WP_Filesystem() ) {
+		if ( ! $this->initialize_direct_filesystem() ) {
 			$report['failed']['stale_reconciliation'] = array(
 				'code'    => 'filesystem_init_failed',
 				'message' => __( 'WordPress could not initialize the filesystem for stale-file reconciliation.', 'cybermaps' ),
@@ -2567,13 +2597,13 @@ class StaticBridge {
 		if ( $generation === $this->sync_epoch ) {
 			return true; }
 		$recorded_hash = (string) ( $record['hash'] ?? '' );
-		$path          = $this->validate_stale_slice_record( $file, $recorded_hash, $report, $records, $errors, $changed, $filesystem );
+		$resolution    = $this->validate_stale_slice_record( $file, $recorded_hash, $report, $records, $errors, $changed );
 		if ( $this->sync_deferred ) {
 			return false;
 		}
-		if ( null === $path || ! $this->verify_stale_slice_body( $file, $path, $recorded_hash, $report, $errors, $filesystem ) ) {
+		if ( null === $resolution || ! $this->verify_stale_slice_body( $file, $resolution, $recorded_hash, $report, $errors, $filesystem ) ) {
 			return true; }
-		$deletion = $this->delete_owned_publication( $file, \strtolower( $recorded_hash ), $generation );
+		$deletion = $this->delete_owned_publication( $file, \strtolower( $recorded_hash ), $generation, $resolution );
 		if ( ! empty( $deletion['pending'] ) ) {
 			$report['retained'][ $file ] = (string) $deletion['code'];
 			$this->sync_deferred         = true;
@@ -2602,7 +2632,7 @@ class StaticBridge {
 	}
 
 	/** Validate one stale inventory record and resolve its path. */
-	private function validate_stale_slice_record( string $file, string $hash, array &$report, array &$records, array &$errors, bool &$changed, $filesystem ): ?string {
+	private function validate_stale_slice_record( string $file, string $hash, array &$report, array &$records, array &$errors, bool &$changed ): ?array {
 		if ( ! $this->is_safe_generated_path( $file ) || 1 !== \preg_match( '/^[a-f0-9]{32}$/i', $hash ) ) {
 			$report['retained'][ $file ] = 'invalid_inventory_record';
 			$this->set_write_error( $errors, $file, $this->build_write_result( $file, 'error', 'invalid_inventory_record', __( 'An invalid generated-file ownership record was retained.', 'cybermaps' ), '' ) );
@@ -2613,7 +2643,7 @@ class StaticBridge {
 		if ( '' === $path ) {
 			$report['retained'][ $file ] = (string) ( $resolution['reason'] ?? 'publication_root_unavailable' );
 			return null; }
-		if ( ! $filesystem->exists( $path ) ) {
+		if ( GuardedPublicationCache::target_missing( $path, $resolution['root'] ) ) {
 			if ( ! $this->ownership_store->delete_hash( $file, true, false ) ) {
 				$report['retained'][ $file ] = 'ownership_checkpoint_failed';
 				$this->sync_deferred         = true;
@@ -2623,17 +2653,17 @@ class StaticBridge {
 			$changed = true;
 			return null;
 		}
-		$issue = $this->get_ownership_verification_issue( $file, $path, $filesystem );
-		if ( null !== $issue ) {
-			$report['retained'][ $file ] = (string) $issue['code'];
-			$this->set_write_error( $errors, $file, $this->build_write_result( $file, 'conflict', 'purge_' . (string) $issue['code'], (string) $issue['message'], $path ) );
-			return null; }
-		return $path;
+		return $resolution;
 	}
 
 	/** Verify a stale record still owns its filesystem body. */
-	private function verify_stale_slice_body( string $file, string $path, string $hash, array &$report, array &$errors, $filesystem ): bool {
-		$current = $filesystem->get_contents( $path );
+	private function verify_stale_slice_body( string $file, array $resolution, string $hash, array &$report, array &$errors, $filesystem ): bool {
+		$path    = $resolution['path'];
+		$current = $this->read_ownership_body( $file, $path, $resolution['root'], $filesystem, $issue );
+		if ( null !== $issue ) {
+			$report['retained'][ $file ] = (string) $issue['code'];
+			$this->set_write_error( $errors, $file, $this->build_write_result( $file, 'conflict', 'purge_' . (string) $issue['code'], (string) $issue['message'], $path ) );
+			return false; }
 		if ( false !== $current && \hash_equals( \strtolower( $hash ), \md5( $current ) ) ) {
 			return true; }
 		$report['retained'][ $file ] = false === $current ? 'read_failed' : 'content_changed';
@@ -3019,19 +3049,12 @@ class StaticBridge {
 
 		$resolution = $this->resolve_file_path( $filename );
 		$path       = (string) ( $resolution['path'] ?? '' );
-		if ( '' === $path || ! $this->load_filesystem_api() || ! \WP_Filesystem() ) {
+		if ( '' === $path || ! $this->initialize_direct_filesystem() ) {
 			return false;
 		}
 
 		global $wp_filesystem;
-		if ( ! $wp_filesystem->exists( $path ) ) {
-			return false;
-		}
-		if ( null !== $this->get_ownership_verification_issue( $filename, $path, $wp_filesystem ) ) {
-			return false;
-		}
-
-		$content = $wp_filesystem->get_contents( $path );
+		$content = $this->read_ownership_body( $filename, $path, $resolution['root'], $wp_filesystem );
 		return false !== $content
 			&& \hash_equals( \strtolower( $recorded_hash ), \md5( $content ) );
 	}
@@ -3606,17 +3629,20 @@ class StaticBridge {
 		$errors       = $this->load_write_errors();
 		$deadline     = min( microtime( true ) + 1.5, $this->terminal_purge_deadline ?? PHP_FLOAT_MAX );
 		$complete     = false;
+		$pending      = array();
 		for ( $page_index = 0; $page_index < 3; ++$page_index ) {
 			$page = $this->ownership_store->read_records_page( -1, $state['after'] );
 			if ( false === $page ) {
 				return $this->purge_checkpoint_error( $state );
 			}
 			$complete = array() === $page;
-			if ( $complete || ! $this->purge_page( $page, $state, $errors, $deadline ) ) {
+			if ( $complete || ! $this->purge_page( $page, $state, $errors, $deadline, $pending ) ) {
 				break;
 			}
 		}
-		return $this->finish_bounded_purge( $scope, $state, $errors, $complete, $prior_counts );
+		$result             = $this->finish_bounded_purge( $scope, $state, $errors, $complete, $prior_counts );
+		$result['retained'] = array_slice( $pending + $result['retained'], 0, 100, true );
+		return $result;
 	}
 
 	private function finish_bounded_purge( string $scope, array $state, array $errors, bool $complete, array $prior_counts ): array {
@@ -3681,7 +3707,7 @@ class StaticBridge {
 		return $state;
 	}
 
-	private function purge_page( array $page, array &$state, array &$errors, float $deadline ): bool {
+	private function purge_page( array $page, array &$state, array &$errors, float $deadline, array &$pending ): bool {
 		global $wp_filesystem;
 		$args    = $state['args'];
 		$targets = array_filter( array( '' === $args['old_base'] ? '' : $args['old_base'] . '.xml', '' === $args['old_news_base'] ? '' : $args['old_news_base'] . '.xml' ) );
@@ -3695,6 +3721,7 @@ class StaticBridge {
 			$retained = array();
 			$terminal = $this->purge_inventory_records( $hashes, $errors, $deleted, $retained, $args['scope'], $targets, $lookup, $args['desired_generation'], $wp_filesystem );
 			if ( null !== $terminal || in_array( 'ownership_checkpoint_failed', $retained, true ) ) {
+				$pending = $retained;
 				$this->merge_purge_checkpoint_samples( $state, $deleted, array() );
 				return false;
 			}
@@ -3802,7 +3829,7 @@ class StaticBridge {
 				'retained' => array(),
 			);
 		}
-		if ( ! $this->load_filesystem_api() || ! \WP_Filesystem() ) {
+		if ( ! $this->initialize_direct_filesystem() ) {
 			return array(
 				'success'  => false,
 				'status'   => 'error',
@@ -3831,7 +3858,7 @@ class StaticBridge {
 			$prepared = $this->prepare_inventory_purge_file( $file, $recorded_hash, $hashes, $errors, $retained, $filesystem );
 			if ( empty( $prepared['ready'] ) ) {
 				continue; }
-			$terminal = $this->finish_inventory_purge_file( $file, (string) $recorded_hash, (string) $prepared['path'], (string) $prepared['current_hash'], $hashes, $errors, $deleted, $retained );
+			$terminal = $this->finish_inventory_purge_file( $file, (string) $recorded_hash, $prepared['resolution'], (string) $prepared['current_hash'], $hashes, $errors, $deleted, $retained );
 			if ( null !== $terminal ) {
 				return $terminal; }
 		}
@@ -3878,10 +3905,26 @@ class StaticBridge {
 			$this->set_write_error( $errors, $file, $this->build_write_result( $file, 'error', (string) ( $resolution['reason'] ?? 'publication_root_unavailable' ), (string) ( $resolution['message'] ?? __( 'The owned file could not be resolved safely for reconciliation.', 'cybermaps' ) ), '' ) );
 			return array( 'ready' => false );
 		}
-		if ( ! $filesystem->exists( $path ) ) {
+		if ( GuardedPublicationCache::target_missing( $path, $resolution['root'] ) ) {
 			return $this->purge_missing_inventory_file( $file, $hashes, $errors, $retained );
 		}
-		$issue = $this->get_ownership_verification_issue( $file, $path, $filesystem );
+		return $this->verify_inventory_purge_body( $file, $recorded_hash, $resolution, $errors, $retained, $filesystem );
+	}
+
+	private function purge_missing_inventory_file( string $file, array &$hashes, array &$errors, array &$retained ): array {
+		if ( ! $this->ownership_store->delete_hash( $file, true, false ) ) {
+			$retained[ $file ] = 'ownership_checkpoint_failed';
+			return array( 'ready' => false );
+		}
+			$this->ownership_revision_pending = true;
+			unset( $hashes[ $file ], $errors[ $file ] );
+			return array( 'ready' => false );
+	}
+
+	/** Verify an inventory record still matches its body. */
+	private function verify_inventory_purge_body( string $file, string $recorded_hash, array $resolution, array &$errors, array &$retained, $filesystem ): array {
+		$path    = $resolution['path'];
+		$current = $this->read_ownership_body( $file, $path, $resolution['root'], $filesystem, $issue );
 		if ( null !== $issue ) {
 			$retained[ $file ] = (string) $issue['code'];
 			$this->set_write_error(
@@ -3901,22 +3944,6 @@ class StaticBridge {
 			);
 			return array( 'ready' => false );
 		}
-		return $this->verify_inventory_purge_body( $file, $recorded_hash, $path, $errors, $retained, $filesystem );
-	}
-
-	private function purge_missing_inventory_file( string $file, array &$hashes, array &$errors, array &$retained ): array {
-		if ( ! $this->ownership_store->delete_hash( $file, true, false ) ) {
-			$retained[ $file ] = 'ownership_checkpoint_failed';
-			return array( 'ready' => false );
-		}
-			$this->ownership_revision_pending = true;
-			unset( $hashes[ $file ], $errors[ $file ] );
-			return array( 'ready' => false );
-	}
-
-	/** Verify an inventory record still matches its body. */
-	private function verify_inventory_purge_body( string $file, string $recorded_hash, string $path, array &$errors, array &$retained, $filesystem ): array {
-		$current = $filesystem->get_contents( $path );
 		if ( false === $current ) {
 			$retained[ $file ] = 'read_failed';
 			$this->set_write_error( $errors, $file, $this->build_write_result( $file, 'error', 'purge_read_failed', __( 'The file could not be read, so it was retained during purge.', 'cybermaps' ), $path, array( 'recorded_hash' => \strtolower( $recorded_hash ) ) ) );
@@ -3944,14 +3971,15 @@ class StaticBridge {
 		}
 		return array(
 			'ready'        => true,
-			'path'         => $path,
 			'current_hash' => $current_hash,
+			'resolution'   => $resolution,
 		);
 	}
 
 	/** Delete one verified full-purge inventory record. */
-	private function finish_inventory_purge_file( string $file, string $recorded_hash, string $path, string $current_hash, array &$hashes, array &$errors, array &$deleted, array &$retained ): ?array {
-		$deletion = $this->delete_owned_publication( $file, $current_hash, $this->ownership_store->get_generation( $file ) );
+	private function finish_inventory_purge_file( string $file, string $recorded_hash, array $resolution, string $current_hash, array &$hashes, array &$errors, array &$deleted, array &$retained ): ?array {
+		$path     = $resolution['path'];
+		$deletion = $this->delete_owned_publication( $file, $current_hash, $this->ownership_store->get_generation( $file ), $resolution );
 		if ( ! empty( $deletion['pending'] ) ) {
 			$retained[ $file ] = (string) $deletion['code'];
 			$this->set_write_error( $errors, $file, $this->build_write_result( $file, 'error', (string) $deletion['code'], __( 'The owned generated file was retained with a durable deletion tombstone for recovery.', 'cybermaps' ), $path, array( 'recorded_hash' => \strtolower( $recorded_hash ) ) ) );
@@ -3988,12 +4016,7 @@ class StaticBridge {
 		foreach ( \array_keys( $desired_lookup ) as $file ) {
 			if ( \in_array( $file, $deleted, true ) || isset( $retained[ $file ] ) || isset( $hashes[ $file ] ) ) {
 				continue; }
-			$resolution = $this->resolve_file_path( $file );
-			$path       = (string) ( $resolution['path'] ?? '' );
-			if ( '' === $path || ! $filesystem->exists( $path ) ) {
-				continue; }
-			$retained[ $file ] = 'untracked_existing_file';
-			$this->set_write_error( $errors, $file, $this->build_write_result( $file, 'conflict', 'untracked_existing_file', __( 'An existing file is not proven to be owned by Cybermaps and was retained after generation failed.', 'cybermaps' ), $path ) );
+			$this->surface_untracked_purge_path( $file, true, $retained, $errors, $filesystem );
 		}
 	}
 
@@ -4031,7 +4054,7 @@ class StaticBridge {
 	 * @return array<string,mixed>
 	 */
 	private function purge_owned_paths_unlocked( array $filenames, bool $surface_untracked = false ): array {
-		if ( ! $this->load_filesystem_api() || ! \WP_Filesystem() ) {
+		if ( ! $this->initialize_direct_filesystem() ) {
 			return array(
 				'success'  => false,
 				'status'   => 'error',
@@ -4083,18 +4106,25 @@ class StaticBridge {
 			return $prepared['result']; }
 		if ( empty( $prepared['ready'] ) ) {
 			return null; }
-		return $this->finish_owned_path_deletion( $filename, $recorded_hash, $deleted, $retained, $errors );
+		return $this->finish_owned_path_deletion( $filename, $recorded_hash, $prepared['resolution'], $deleted, $retained, $errors );
 	}
 
 	/** Surface an untracked targeted path when requested. */
 	private function surface_untracked_purge_path( string $filename, bool $surface, array &$retained, array &$errors, $filesystem ): void {
 		$resolution = $surface ? $this->resolve_file_path( $filename ) : array();
 		$path       = (string) ( $resolution['path'] ?? '' );
-		if ( $surface && '' !== $path && $filesystem->exists( $path ) ) {
-			$retained[ $filename ] = 'untracked_existing_file';
-			$this->set_write_error( $errors, $filename, $this->build_write_result( $filename, 'conflict', 'untracked_existing_file', __( 'An existing file is not proven to be owned by Cybermaps and was retained after generation failed.', 'cybermaps' ), $path ) );
+		if ( 'conflict' === ( $resolution['status'] ?? '' ) ) {
+			$code    = $resolution['reason'];
+			$message = $resolution['message'];
+		} elseif ( '' !== $path && $filesystem->exists( $path ) ) {
+			$code    = 'untracked_existing_file';
+			$message = __( 'An existing file is not proven to be owned by Cybermaps and was retained after generation failed.', 'cybermaps' );
 		} else {
-			unset( $errors[ $filename ] ); }
+			unset( $errors[ $filename ] );
+			return;
+		}
+		$retained[ $filename ] = $code;
+		$this->set_write_error( $errors, $filename, $this->build_write_result( $filename, 'conflict', $code, $message, $path ) );
 	}
 
 	/** Verify a targeted owned path before deletion. */
@@ -4104,7 +4134,7 @@ class StaticBridge {
 		if ( '' === $path ) {
 			$retained[ $filename ] = (string) ( $resolution['reason'] ?? 'publication_root_unavailable' );
 			return array( 'ready' => false ); }
-		if ( ! $filesystem->exists( $path ) ) {
+		if ( GuardedPublicationCache::target_missing( $path, $resolution['root'] ) ) {
 			if ( null !== $this->operation_lock_token && ! $this->maintain_operation_lock() ) {
 				return array( 'result' => $this->operation_lock_lost_purge_result( $deleted, $retained ) ); }
 			if ( ! $this->remove_ownership_hash( $filename ) ) {
@@ -4112,27 +4142,31 @@ class StaticBridge {
 			unset( $errors[ $filename ] );
 			return array( 'ready' => false );
 		}
-		$issue = $this->get_ownership_verification_issue( $filename, $path, $filesystem );
+		return $this->verify_targeted_owned_path_body( $filename, $hash, $resolution, $retained, $errors, $filesystem );
+	}
+
+	/** Verify a targeted owned path still matches its recorded hash. */
+	private function verify_targeted_owned_path_body( string $filename, string $hash, array $resolution, array &$retained, array &$errors, $filesystem ): array {
+		$path    = $resolution['path'];
+		$current = $this->read_ownership_body( $filename, $path, $resolution['root'], $filesystem, $issue );
 		if ( null !== $issue ) {
 			$retained[ $filename ] = (string) $issue['code'];
 			$this->set_write_error( $errors, $filename, $this->build_write_result( $filename, 'conflict', 'purge_' . (string) $issue['code'], (string) $issue['message'], $path ) );
 			return array( 'ready' => false ); }
-		return $this->verify_targeted_owned_path_body( $filename, $hash, $path, $retained, $errors, $filesystem );
-	}
-
-	/** Verify a targeted owned path still matches its recorded hash. */
-	private function verify_targeted_owned_path_body( string $filename, string $hash, string $path, array &$retained, array &$errors, $filesystem ): array {
-		$current = $filesystem->get_contents( $path );
 		if ( false !== $current && \hash_equals( $hash, \md5( $current ) ) ) {
-			return array( 'ready' => true ); }
+			return array(
+				'ready'      => true,
+				'resolution' => $resolution,
+			);
+		}
 		$retained[ $filename ] = false === $current ? 'read_failed' : 'content_changed';
 		$this->set_write_error( $errors, $filename, $this->build_write_result( $filename, false === $current ? 'error' : 'conflict', false === $current ? 'purge_read_failed' : 'purge_owned_file_modified', __( 'The stale file could not be proven unchanged and was retained.', 'cybermaps' ), $path ) );
 		return array( 'ready' => false );
 	}
 
 	/** Finalize deletion of a verified targeted path. */
-	private function finish_owned_path_deletion( string $filename, string $hash, array &$deleted, array &$retained, array &$errors ): ?array {
-		$deletion = $this->delete_owned_publication( $filename, \strtolower( $hash ), $this->ownership_store->get_generation( $filename ) );
+	private function finish_owned_path_deletion( string $filename, string $hash, array $resolution, array &$deleted, array &$retained, array &$errors ): ?array {
+		$deletion = $this->delete_owned_publication( $filename, \strtolower( $hash ), $this->ownership_store->get_generation( $filename ), $resolution );
 		if ( ! empty( $deletion['pending'] ) ) {
 			$retained[ $filename ] = (string) $deletion['code'];
 			return array(
@@ -4188,6 +4222,7 @@ class StaticBridge {
 			return $this->maintain_operation_lock();
 		}
 
+		$this->operation_roots = array();
 		$this->ownership_ready = true;
 		$this->operation_lock->reset_local_state();
 
@@ -4267,6 +4302,7 @@ class StaticBridge {
 		}
 
 		$this->operation_lock->release();
+		$this->operation_roots              = array();
 		$this->operation_lock_token         = null;
 		$this->operation_generation         = null;
 		$this->operation_privacy_generation = null;
@@ -4949,13 +4985,13 @@ class StaticBridge {
 	 * Leave a durable intent for recovery when publication is fenced before move.
 	 */
 	private function stop_prepared_write_before_move(
-		string $tmp_file,
+		array $state,
 		string $filename,
 		string $path,
 		string $code,
 		string $message
 	): bool {
-		\wp_delete_file( $tmp_file );
+		$this->delete_temporary_file( $state['filesystem'], $state['tmp_file'], $state['root'] );
 		$this->sync_deferred = true;
 		$this->schedule_retry();
 		return $this->complete_write_attempt(
@@ -5028,7 +5064,7 @@ class StaticBridge {
 	 */
 	private function prepare_write_intent_recovery( array $intent ): ?array {
 		$filename = (string) $intent['filename'];
-		if ( ! $this->is_safe_generated_path( $filename ) || ! $this->load_filesystem_api() || ! \WP_Filesystem() ) {
+		if ( ! $this->is_safe_generated_path( $filename ) || ! $this->initialize_direct_filesystem() ) {
 			$this->record_write_intent_recovery_error(
 				'write_intent_path_unavailable',
 				__( 'A pending static write intent could not resolve its publication path safely.', 'cybermaps' )
@@ -5045,10 +5081,10 @@ class StaticBridge {
 		}
 		global $wp_filesystem;
 		$path    = (string) $resolution['path'];
-		$exists  = $wp_filesystem->exists( $path );
+		$exists  = ! GuardedPublicationCache::target_missing( $path, $resolution['root'] );
 		$current = '';
 		if ( $exists ) {
-			$issue = $this->get_ownership_verification_issue( $filename, $path, $wp_filesystem );
+			$contents = $this->read_ownership_body( $filename, $path, $resolution['root'], $wp_filesystem, $issue );
 			if ( null !== $issue ) {
 				$this->record_write_intent_recovery_error(
 					'write_intent_target_unverifiable',
@@ -5056,7 +5092,6 @@ class StaticBridge {
 				);
 				return null;
 			}
-			$contents = $wp_filesystem->get_contents( $path );
 			if ( false === $contents ) {
 				$this->record_write_intent_recovery_error(
 					'write_intent_target_unreadable',
@@ -5127,7 +5162,8 @@ class StaticBridge {
 	private function delete_owned_publication(
 		string $filename,
 		string $recorded_hash,
-		int $recorded_generation
+		int $recorded_generation,
+		array $resolution
 	): array {
 		if (
 			null === $this->operation_lock_token
@@ -5164,7 +5200,7 @@ class StaticBridge {
 			return $this->delete_intent_result( false, 'skipped', 'operation_lock_lost', false, true );
 		}
 
-		return $this->reconcile_delete_intent( $intent, false );
+		return $this->reconcile_delete_intent( $intent, false, $resolution );
 	}
 
 	/**
@@ -5177,8 +5213,8 @@ class StaticBridge {
 	 * @param array<string,mixed> $intent Valid deletion intent.
 	 * @return array{success:bool,status:string,code:string,deleted:bool,pending:bool}
 	 */
-	private function reconcile_delete_intent( array $intent, bool $recover_prior_lease ): array {
-		$state = $this->prepare_delete_intent_target( $intent, $recover_prior_lease );
+	private function reconcile_delete_intent( array $intent, bool $recover_prior_lease, ?array $resolution = null ): array {
+		$state = $this->prepare_delete_intent_target( $intent, $recover_prior_lease, $resolution );
 		if ( isset( $state['result'] ) ) {
 			return $state['result'];
 		}
@@ -5206,8 +5242,8 @@ class StaticBridge {
 	 * @param bool                $recover_prior_lease Whether a prior lease may be recovered.
 	 * @return array<string,mixed>
 	 */
-	private function prepare_delete_intent_target( array $intent, bool $recover_prior_lease ): array {
-		if ( 'delete' !== StaticWriteIntentStore::operation( $intent ) || ! $this->load_filesystem_api() || ! \WP_Filesystem() ) {
+	private function prepare_delete_intent_target( array $intent, bool $recover_prior_lease, ?array $resolution ): array {
+		if ( 'delete' !== StaticWriteIntentStore::operation( $intent ) || ! $this->initialize_direct_filesystem() ) {
 			$this->record_write_intent_recovery_error(
 				'delete_intent_filesystem_unavailable',
 				__( 'The pending deletion tombstone could not initialize the WordPress filesystem API.', 'cybermaps' )
@@ -5221,9 +5257,9 @@ class StaticBridge {
 			);
 			return array( 'result' => $this->delete_intent_result( false, 'skipped', 'operation_lock_lost', false, true ) );
 		}
-		$filename   = (string) $intent['filename'];
-		$resolution = $this->resolve_file_path( $filename );
-		$path       = (string) ( $resolution['path'] ?? '' );
+		$filename     = (string) $intent['filename'];
+		$resolution ??= $this->resolve_file_path( $filename );
+		$path         = (string) ( $resolution['path'] ?? '' );
 		if ( '' === $path ) {
 			$this->record_write_intent_recovery_error(
 				'delete_intent_path_unavailable',
@@ -5231,7 +5267,7 @@ class StaticBridge {
 			);
 			return array( 'result' => $this->delete_intent_result( false, 'error', 'delete_intent_path_unavailable', false, true ) );
 		}
-		return $this->read_delete_intent_target( $intent, $filename, $path );
+		return $this->read_delete_intent_target( $intent, $filename, $path, $resolution['root'] );
 	}
 
 	/**
@@ -5242,18 +5278,19 @@ class StaticBridge {
 	 * @param string              $path Physical path.
 	 * @return array<string,mixed>
 	 */
-	private function read_delete_intent_target( array $intent, string $filename, string $path ): array {
+	private function read_delete_intent_target( array $intent, string $filename, string $path, string $root ): array {
 		global $wp_filesystem;
 		$state = array(
 			'filename' => $filename,
 			'path'     => $path,
 			'old_hash' => (string) $intent['old_hash'],
-			'exists'   => $wp_filesystem->exists( $path ),
+			'root'     => $root,
+			'exists'   => ! GuardedPublicationCache::target_missing( $path, $root ),
 		);
 		if ( ! $state['exists'] ) {
 			return $state;
 		}
-		$issue = $this->get_ownership_verification_issue( $filename, $path, $wp_filesystem );
+		$current_contents = $this->read_ownership_body( $filename, $path, $root, $wp_filesystem, $issue );
 		if ( null !== $issue ) {
 			$this->record_write_intent_recovery_error(
 				'delete_intent_target_unverifiable',
@@ -5262,13 +5299,12 @@ class StaticBridge {
 			$state['result'] = $this->delete_intent_result( false, 'conflict', 'delete_intent_target_unverifiable', false, true );
 			return $state;
 		}
-		$current_contents = $wp_filesystem->get_contents( $path );
 		if ( false === $current_contents ) {
 			$this->record_write_intent_recovery_error(
 				'delete_intent_target_unreadable',
 				__( 'The pending deletion target could not be read and was preserved.', 'cybermaps' )
 			);
-			$state['result'] = $this->delete_intent_result( false, 'error', 'delete_intent_target_unreadable', false, true );
+			$state['result'] = $this->delete_intent_result( false, 'conflict', 'delete_intent_target_unreadable', false, true );
 			return $state;
 		}
 		$state['current_hash'] = \md5( $current_contents );
@@ -5293,13 +5329,13 @@ class StaticBridge {
 			return $state;
 		}
 		global $wp_filesystem;
-		if ( ! $wp_filesystem->exists( $state['path'] ) ) {
+		if ( GuardedPublicationCache::target_missing( $state['path'], $state['root'] ) ) {
 			$state['result'] = $this->finalize_completed_delete_intent( $intent, $recover_prior_lease, false );
 			return $state;
 		}
-		$current_contents = $wp_filesystem->get_contents( $state['path'] );
+		$current_contents = $this->read_ownership_body( $state['filename'], $state['path'], $state['root'], $wp_filesystem );
 		if ( false === $current_contents ) {
-			$state['result'] = $this->delete_intent_result( false, 'error', 'delete_intent_target_unreadable', false, true );
+			$state['result'] = $this->delete_intent_result( false, 'conflict', 'delete_intent_target_unreadable', false, true );
 			return $state;
 		}
 		$current_hash = \md5( $current_contents );
@@ -5322,7 +5358,10 @@ class StaticBridge {
 			return $this->delete_intent_result( false, 'skipped', 'operation_lock_lost', false, true );
 		}
 		global $wp_filesystem;
-		if ( ! $wp_filesystem->delete( $state['path'], false, 'f' ) || $wp_filesystem->exists( $state['path'] ) ) {
+		if ( ! $this->destination_matches( $wp_filesystem, $state['filename'], $state['path'], $state['root'], $state['old_hash'] ) ) {
+			return $this->delete_intent_result( false, 'conflict', 'delete_intent_target_unverifiable', false, true );
+		}
+		if ( ! $wp_filesystem->delete( $state['path'], false, 'f' ) || ! GuardedPublicationCache::target_missing( $state['path'], $state['root'] ) ) {
 			$this->record_write_intent_recovery_error(
 				'delete_intent_delete_failed',
 				__( 'The owned publication could not be deleted; its tombstone was preserved for recovery.', 'cybermaps' )
@@ -5556,6 +5595,7 @@ class StaticBridge {
 	private function rollback_uncheckpointed_write(
 		string $filename,
 		string $path,
+		string $root,
 		string $new_hash,
 		bool $target_existed,
 		?string $previous_contents
@@ -5565,7 +5605,7 @@ class StaticBridge {
 			return false;
 		}
 
-		$current_contents = $wp_filesystem->get_contents( $path );
+		$current_contents = $this->read_ownership_body( $filename, $path, $root, $wp_filesystem );
 		if ( false === $current_contents || ! \hash_equals( $new_hash, \md5( $current_contents ) ) ) {
 			return false;
 		}
@@ -5584,32 +5624,36 @@ class StaticBridge {
 			) {
 				return false;
 			}
-			return (bool) $wp_filesystem->delete( $path, false, 'f' );
+			return $this->destination_matches( $wp_filesystem, $filename, $path, $root, $new_hash )
+				&& $wp_filesystem->delete( $path, false, 'f' );
 		}
 		if ( null === $previous_contents ) {
 			return false;
 		}
 
-		$tmp_file = \wp_tempnam( $filename, \rtrim( \dirname( $path ), '/\\' ) . '/' );
-		if ( ! $tmp_file ) {
-			return false;
-		}
-		if ( ! $wp_filesystem->put_contents( $tmp_file, $previous_contents, 0644 ) ) {
-			\wp_delete_file( $tmp_file );
+		return $this->restore_publication_body( $wp_filesystem, $filename, $path, $root, $new_hash, $previous_contents );
+	}
+
+	private function restore_publication_body( object $wp_filesystem, string $filename, string $path, string $root, string $new_hash, string $previous_contents ): bool {
+		$tmp_file = $this->write_temporary_body( $wp_filesystem, $path, $root, $previous_contents );
+		if ( false === $tmp_file ) {
 			return false;
 		}
 		if ( null !== $this->operation_lock_token && ! $this->maintain_operation_lock() ) {
-			\wp_delete_file( $tmp_file );
+			$this->delete_temporary_file( $wp_filesystem, $tmp_file, $root );
 			return false;
 		}
 
-		$restored = $wp_filesystem->move( $tmp_file, $path, true );
+		$restored = $this->destination_matches( $wp_filesystem, $filename, $path, $root, $new_hash )
+			&& null === GuardedPublicationCache::local_path_integrity_issue( $tmp_file, $root, true )
+			&& null === GuardedPublicationCache::local_path_integrity_issue( $path, $root, true )
+			&& $wp_filesystem->move( $tmp_file, $path, true );
 		if ( ! $restored ) {
-			\wp_delete_file( $tmp_file );
+			$this->delete_temporary_file( $wp_filesystem, $tmp_file, $root );
 			return false;
 		}
 
-		$restored_contents = $wp_filesystem->get_contents( $path );
+		$restored_contents = $this->read_ownership_body( $filename, $path, $root, $wp_filesystem );
 		return false !== $restored_contents
 			&& \hash_equals( \md5( $previous_contents ), \md5( $restored_contents ) );
 	}
@@ -5620,6 +5664,7 @@ class StaticBridge {
 	private function rollback_checkpointed_write(
 		string $filename,
 		string $path,
+		string $root,
 		string $new_hash,
 		bool $target_existed,
 		?string $previous_contents,
@@ -5633,6 +5678,7 @@ class StaticBridge {
 			! $this->rollback_uncheckpointed_write(
 				$filename,
 				$path,
+				$root,
 				$new_hash,
 				$target_existed,
 				$previous_contents
@@ -5737,7 +5783,11 @@ class StaticBridge {
 		if ( GuardedPublicationCache::filename( $key ) !== $key && $this->load_filesystem_api() ) {
 			$root = GuardedPublicationCache::private_root( $public_root, $create );
 			if ( '' !== $root ) {
-				return $this->resolve_publication_path( dirname( $root ), basename( $root ) . '/' . hash( 'sha256', $key ) . '.cache', false );
+				$cache_file = hash( 'sha256', $key ) . '.cache';
+				if ( ! GuardedPublicationCache::target_missing( $root, dirname( $root ) ) ) {
+					return $this->resolve_pinned_publication_path( $root, $cache_file, false );
+				}
+				return $this->resolve_pinned_publication_path( dirname( $root ), basename( $root ) . '/' . $cache_file, false );
 			}
 		}
 		return array(
@@ -5802,7 +5852,7 @@ class StaticBridge {
 	/**
 	 * Canonicalize a publication root and prove the destination cannot escape it.
 	 *
-	 * @return array{path:string,reason:string,message:string}
+	 * @return array{path:string,reason:string,message:string,root?:string}
 	 */
 	private function resolve_publication_path( string $root, string $filename, bool $require_writable ): array {
 		$root = $this->normalize_publication_root( $root );
@@ -5814,8 +5864,10 @@ class StaticBridge {
 			);
 		}
 
-		$canonical_root = \realpath( $root );
-		if ( false === $canonical_root || ! \is_dir( $canonical_root ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_dir -- Canonical containment must be proven before WP_Filesystem receives a path.
+		$canonical_root = null === $this->operation_lock_token
+			? GuardedPublicationCache::canonical_local_root( $root )
+			: ( $this->operation_roots[ $root ] ??= GuardedPublicationCache::canonical_local_root( $root ) );
+		if ( '' === $canonical_root ) {
 			return array(
 				'path'    => '',
 				'reason'  => 'publication_root_missing',
@@ -5823,26 +5875,30 @@ class StaticBridge {
 			);
 		}
 
-		$canonical_root = \str_replace( '\\', '/', $canonical_root );
-		if ( '/' !== $canonical_root ) {
-			$canonical_root = \rtrim( $canonical_root, '/' );
-		}
-		$root_prefix = '/' === $canonical_root ? '/' : $canonical_root . '/';
-		$candidate   = $root_prefix . $filename;
-		if ( ! \str_starts_with( $candidate, $root_prefix ) ) {
-			return array(
-				'path'    => '',
-				'reason'  => 'publication_path_escape',
-				'message' => __( 'The generated path escapes the configured publication root.', 'cybermaps' ),
-			);
-		}
+		return $this->resolve_pinned_publication_path( $canonical_root, $filename, $require_writable );
+	}
 
+	/** Private storage already supplies a canonical root which must never be followed as an alias. */
+	private function resolve_pinned_publication_path( string $canonical_root, string $filename, bool $require_writable ): array {
+		$root_prefix     = trailingslashit( $canonical_root );
+		$candidate       = $root_prefix . $filename;
 		$resolved_parent = $this->resolve_existing_publication_parent( $candidate, $canonical_root );
 		if ( $resolved_parent !== $canonical_root && ! \str_starts_with( $resolved_parent, $root_prefix ) ) {
 			return array(
 				'path'    => '',
+				'status'  => 'conflict',
 				'reason'  => 'publication_path_escape',
 				'message' => __( 'A destination directory resolves outside the configured publication root.', 'cybermaps' ),
+			);
+		}
+
+		$component_issue = GuardedPublicationCache::local_path_integrity_issue( $candidate, $canonical_root, false, false );
+		if ( null !== $component_issue ) {
+			return array(
+				'path'    => '',
+				'status'  => 'conflict',
+				'reason'  => (string) $component_issue['code'],
+				'message' => (string) $component_issue['message'],
 			);
 		}
 
@@ -5853,6 +5909,7 @@ class StaticBridge {
 
 		return array(
 			'path'    => $candidate,
+			'root'    => $canonical_root,
 			'reason'  => '',
 			'message' => '',
 		);
@@ -5902,7 +5959,7 @@ class StaticBridge {
 		if ( ! $require_writable ) {
 			return null;
 		}
-		if ( ! $this->load_filesystem_api() || ! \WP_Filesystem() ) {
+		if ( ! $this->initialize_direct_filesystem() ) {
 			return array(
 				'path'    => '',
 				'reason'  => 'filesystem_init_failed',
@@ -5926,6 +5983,12 @@ class StaticBridge {
 	private function is_absolute_filesystem_path( string $path ): bool {
 		return '' !== $path
 			&& ( '/' === $path[0] || 1 === \preg_match( '/^[A-Za-z]:[\\\\\\/]/', $path ) );
+	}
+
+	/** Local metadata can authorize I/O only when both address the same filesystem. */
+	private function initialize_direct_filesystem(): bool {
+		global $wp_filesystem;
+		return $this->load_filesystem_api() && \WP_Filesystem() && 'direct' === ( $wp_filesystem->method ?? '' );
 	}
 
 	/**
@@ -6132,53 +6195,23 @@ class StaticBridge {
 		);
 	}
 
-	/**
-	 * Avoid whole-file ownership checks that can recreate the memory problem a
-	 * bounded LLMS publication is intended to prevent.
-	 *
-	 * WP_Filesystem exposes whole-string reads rather than a portable streaming
-	 * hash API. A legacy full file up to this separate verification ceiling can
-	 * still be proved and reconciled; a larger file is retained explicitly.
-	 *
-	 * @param object $filesystem Initialized WP_Filesystem implementation.
-	 * @return array{code:string,message:string,current_bytes:int}|null
-	 */
-	private function get_ownership_verification_issue(
-		string $filename,
-		string $path,
-		object $filesystem
-	): ?array {
-		if ( ! $this->is_full_llms_generated_path( $filename ) ) {
-			return null;
+	/** Limit reads by the logical target even when guarded storage uses an opaque filename. */
+	private function verification_limit( string $filename ): int {
+		if ( $this->is_full_llms_generated_path( $filename ) ) {
+			return LLMS::FULL_OUTPUT_MAX_BYTES;
 		}
-
-		if ( ! \method_exists( $filesystem, 'size' ) ) {
-			return array(
-				'code'          => 'ownership_size_unavailable',
-				'message'       => __( 'The existing complete LLMS file size could not be checked safely, so the file was retained.', 'cybermaps' ),
-				'current_bytes' => 0,
-			);
+		if ( '.htaccess' === basename( $filename ) ) {
+			return 1024 * 1024;
 		}
+		$registry = \Cybermaps\Core\EndpointRegistry::get_instance();
+		$registry->register_extension_endpoints();
+		$targets = $registry->get_static_targets( 'well_known', null, true );
+		return in_array( $filename, array_column( $targets, 'filename' ), true )
+			? self::COMPATIBILITY_MAX_BYTES : self::OWNERSHIP_VERIFICATION_MAX_BYTES;
+	}
 
-		$size = $filesystem->size( $path );
-		if ( false === $size || ! \is_numeric( $size ) ) {
-			return array(
-				'code'          => 'ownership_size_unavailable',
-				'message'       => __( 'The existing complete LLMS file size could not be checked safely, so the file was retained.', 'cybermaps' ),
-				'current_bytes' => 0,
-			);
-		}
-
-		$size = max( 0, (int) $size );
-		if ( $size <= self::OWNERSHIP_VERIFICATION_MAX_BYTES || GuardedPublicationCache::can_read_body( $size ) ) {
-			return null;
-		}
-
-		return array(
-			'code'          => 'owned_file_too_large_to_verify',
-			'message'       => __( 'The existing complete LLMS file exceeds the bounded ownership-verification limit and was retained rather than read or overwritten.', 'cybermaps' ),
-			'current_bytes' => $size,
-		);
+	private function read_ownership_body( string $filename, string $path, string $root, object $filesystem, ?array &$issue = null ): string|false {
+		return GuardedPublicationCache::read_local_body( $filesystem, $path, $root, $this->verification_limit( $filename ), $issue );
 	}
 
 	/**

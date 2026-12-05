@@ -17,11 +17,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Reconciles publications when an upstream SEO decision changes.
  */
 final class IndexabilityInvalidator {
-	/** @var array<int,bool> */
-	private array $content_invalidated = array();
-	/** @var array<int,bool> */
-	private array $global_invalidated = array();
-
 	private const POST_META_KEYS = array(
 		'_genesis_noindex',
 		'_genesis_nofollow',
@@ -127,19 +122,19 @@ final class IndexabilityInvalidator {
 	}
 
 	public function invalidate(): void {
-		$site_id = (int) get_current_blog_id();
-		if ( isset( $this->global_invalidated[ $site_id ] ) ) {
-			return;
-		}
-		$this->global_invalidated[ $site_id ]  = true;
-		$this->content_invalidated[ $site_id ] = true;
+		$this->invalidate_global();
+	}
 
-		CacheManager::clear_family( 'sitemap' );
-		CacheManager::clear_family( 'discovery' );
-		CacheManager::clear_family( 'chunks' );
+	/**
+	 * Invalidate site-wide indexability policy and schedule every applicable
+	 * static bucket, including the well-known site-policy publications.
+	 */
+	public function invalidate_global(): void {
+		CacheManager::clear_family( 'sitemap', true );
+		CacheManager::clear_family( 'discovery', true, true );
+		CacheManager::clear_family( 'chunks', true );
 
-		$orchestrator = new Orchestrator();
-		$orchestrator->invalidate_occupancy();
+		( new Orchestrator() )->invalidate_occupancy();
 
 		$bridge = StaticBridge::get_instance();
 		$bridge->invalidate();
@@ -151,15 +146,9 @@ final class IndexabilityInvalidator {
 	 * site-policy bucket, which contains no content inventory.
 	 */
 	public function invalidate_content(): void {
-		$site_id = (int) get_current_blog_id();
-		if ( isset( $this->global_invalidated[ $site_id ] ) || isset( $this->content_invalidated[ $site_id ] ) ) {
-			return;
-		}
-		$this->content_invalidated[ $site_id ] = true;
-
-		CacheManager::clear_family( 'sitemap' );
-		CacheManager::clear_family( 'discovery' );
-		CacheManager::clear_family( 'chunks' );
+		CacheManager::clear_family( 'sitemap', true );
+		CacheManager::clear_family( 'discovery', true );
+		CacheManager::clear_family( 'chunks', true );
 
 		( new Orchestrator() )->invalidate_occupancy();
 

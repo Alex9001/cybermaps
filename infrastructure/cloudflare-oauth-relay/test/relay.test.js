@@ -30,7 +30,7 @@ test( 'deployment limits reject unbounded configuration', () => {
 	assert.equal( positiveInteger( '-1', 100, 10000 ), 100 );
 } );
 
-test( 'daily budget retry targets the next UTC boundary', () => {
+test( 'legacy UTC reset helper targets the next UTC boundary', () => {
 	assert.equal( secondsUntilUtcReset( Date.UTC( 2026, 7, 31, 23, 59, 30 ) ), 30 );
 } );
 

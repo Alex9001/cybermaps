@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace Cybermaps\Tests\Core;
 
+use Cybermaps\Core\CacheManager;
 use Cybermaps\Core\RestAPI;
+use Cybermaps\Discovery\LLMSTLDR;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -17,6 +19,11 @@ class RestAPITest extends \WP_UnitTestCase {
 		global $wpdb;
 
 		$this->original_wpdb = $wpdb ?? null;
+		$wpdb = null;
+		\cybermaps_mock_reset_cache_runtime();
+		$GLOBALS['cybermaps_mock_transients'] = array();
+		$GLOBALS['cybermaps_mock_posts'] = array();
+		$GLOBALS['cybermaps_mock_post_meta'] = array();
 		$GLOBALS['cybermaps_mock_is_multisite'] = false;
 		$GLOBALS['cybermaps_mock_options'] = array(
 			'cybermaps_settings' => array(
@@ -33,7 +40,12 @@ class RestAPITest extends \WP_UnitTestCase {
 	protected function tearDown(): void {
 		global $wpdb;
 		$wpdb = $this->original_wpdb;
-		unset( $_SERVER['HTTP_IF_NONE_MATCH'] );
+		unset(
+			$_SERVER['HTTP_IF_NONE_MATCH'],
+			$GLOBALS['cybermaps_mock_get_posts_callback'],
+			$GLOBALS['cybermaps_mock_get_transient_observer']
+		);
+		\cybermaps_mock_reset_cache_runtime();
 		parent::tearDown();
 	}
 
@@ -58,6 +70,214 @@ class RestAPITest extends \WP_UnitTestCase {
 		} finally {
 			unset( $GLOBALS['cybermaps_mock_get_posts_callback'] );
 		}
+	}
+
+	public function test_enabled_briefing_remains_a_cacheable_success_when_generation_is_stable(): void {
+		$this->enable_briefing_fixture();
+		$api     = new RestAPI();
+		$request = $this->briefing_request();
+
+		self::assertTrue( $api->check_llms_tldr_permission( $request ) );
+		$response = $api->get_llms_tldr( $request );
+		self::assertSame( 200, $response->get_status() );
+		self::assertIsString( $response->get_data()['content'] );
+
+		$response = $api->add_public_cache_headers( $response, null, $request );
+		self::assertSame( 200, $response->get_status() );
+		self::assertSame( 'public, max-age=300, must-revalidate', $response->get_headers()['Cache-Control'] );
+	}
+
+	public function test_disabled_briefing_permission_remains_not_found(): void {
+		$this->enable_briefing_fixture();
+		$GLOBALS['cybermaps_mock_options']['cybermaps_settings']['enable_llms_tldr'] = '0';
+
+		$permission = ( new RestAPI() )->check_llms_tldr_permission( $this->briefing_request() );
+
+		self::assertInstanceOf( \WP_Error::class, $permission );
+	}
+
+	public function test_briefing_invalidation_during_cached_read_returns_retryable_unavailable(): void {
+		$this->enable_briefing_fixture();
+		CacheManager::put( LLMSTLDR::CACHE_KEY, "# Cached briefing\n", HOUR_IN_SECONDS, 'discovery' );
+		$changed = false;
+		$GLOBALS['cybermaps_mock_get_transient_observer'] = static function ( string $key ) use ( &$changed ): void {
+			if ( ! $changed && str_starts_with( $key, 'v2:g' ) ) {
+				$changed = true;
+				CacheManager::clear_family( 'discovery' );
+			}
+		};
+
+		$api      = new RestAPI();
+		$request  = $this->briefing_request();
+		$response = $api->get_llms_tldr( $request );
+
+		$this->assertBriefingUnavailable( $response );
+		$this->assertBriefingUnavailable( $api->add_public_cache_headers( $response, null, $request ) );
+		self::assertTrue( $changed );
+	}
+
+	public function test_briefing_invalidation_during_producer_fill_returns_retryable_unavailable(): void {
+		$this->enable_briefing_fixture();
+		$changed = false;
+		$GLOBALS['cybermaps_mock_get_posts_callback'] = static function () use ( &$changed ): ?array {
+			if ( ! $changed ) {
+				$changed = true;
+				CacheManager::clear_family( 'discovery' );
+			}
+			return null;
+		};
+
+		$api      = new RestAPI();
+		$request  = $this->briefing_request();
+		$response = $api->get_llms_tldr( $request );
+
+		$this->assertBriefingUnavailable( $response );
+		$this->assertBriefingUnavailable( $api->add_public_cache_headers( $response, null, $request ) );
+		self::assertTrue( $changed );
+	}
+
+	public function test_briefing_invalidation_between_permission_and_callback_returns_retryable_unavailable(): void {
+		$this->enable_briefing_fixture();
+		$api     = new RestAPI();
+		$request = $this->briefing_request();
+		self::assertTrue( $api->check_llms_tldr_permission( $request ) );
+
+		CacheManager::clear_family( 'discovery' );
+		$response = $api->get_llms_tldr( $request );
+
+		$this->assertBriefingUnavailable( $response );
+	}
+
+	public function test_briefing_invalidation_before_public_cache_headers_returns_retryable_unavailable(): void {
+		$this->enable_briefing_fixture();
+		$api      = new RestAPI();
+		$request  = $this->briefing_request();
+		$response = $api->get_llms_tldr( $request );
+		self::assertSame( 200, $response->get_status() );
+
+		CacheManager::clear_family( 'discovery' );
+		$response = $api->add_public_cache_headers( $response, null, $request );
+
+		$this->assertBriefingUnavailable( $response );
+	}
+
+	public function test_stale_tracked_briefing_is_unavailable_for_a_mixed_case_rest_route(): void {
+		$this->enable_briefing_fixture();
+		$api      = new RestAPI();
+		$request  = $this->briefing_request();
+		$response = $api->get_llms_tldr( $request );
+		self::assertSame( 200, $response->get_status() );
+
+		CacheManager::clear_family( 'discovery' );
+		$mixed_case_request = new class() {
+			public function get_route(): string {
+				return '/cybermaps/v1/LLMS-TLDR';
+			}
+		};
+		$response = $api->add_public_cache_headers( $response, null, $mixed_case_request );
+
+		$this->assertBriefingUnavailable( $response );
+	}
+
+	public function test_disabled_briefing_not_found_response_survives_a_changed_discovery_generation(): void {
+		list( $api, $request, $response ) = $this->disabled_briefing_not_found_exchange();
+		CacheManager::clear_family( 'discovery' );
+
+		$result = $api->add_public_cache_headers( $response, null, $request );
+
+		self::assertSame( $response, $result );
+		self::assertSame( 404, $result->get_status() );
+		self::assertSame( 'budgeted_briefing_disabled', $result->get_data()['code'] );
+		self::assertArrayNotHasKey( 'Retry-After', $result->get_headers() );
+		self::assertArrayNotHasKey( 'Cache-Control', $result->get_headers() );
+	}
+
+	public function test_disabled_briefing_not_found_response_survives_an_unreadable_discovery_generation(): void {
+		list( $api, $request, $response ) = $this->disabled_briefing_not_found_exchange();
+		$GLOBALS['cybermaps_mock_options']['cybermaps_cache_generation_discovery'] = 'unreadable';
+		self::assertSame( -1, CacheManager::get_generation( 'discovery', true ) );
+
+		$result = $api->add_public_cache_headers( $response, null, $request );
+
+		self::assertSame( $response, $result );
+		self::assertSame( 404, $result->get_status() );
+		self::assertSame( 'budgeted_briefing_disabled', $result->get_data()['code'] );
+		self::assertArrayNotHasKey( 'Retry-After', $result->get_headers() );
+		self::assertArrayNotHasKey( 'Cache-Control', $result->get_headers() );
+	}
+
+	public function test_publication_unavailable_response_headers_are_repaired_before_cache_decision(): void {
+		$response = new \WP_REST_Response(
+			array(
+				'code'    => 'cybermaps_publication_unavailable',
+				'message' => 'Publication is temporarily unavailable.',
+			),
+			503
+		);
+
+		$response = ( new RestAPI() )->add_public_cache_headers( $response, null, null );
+
+		$this->assertBriefingUnavailable( $response );
+	}
+
+	public function test_direct_zero_arg_briefing_callback_is_still_fenced_at_publication_time(): void {
+		$this->enable_briefing_fixture();
+		$api      = new RestAPI();
+		$response = $api->get_llms_tldr();
+		self::assertSame( 200, $response->get_status() );
+
+		CacheManager::clear_family( 'discovery' );
+		$response = $api->add_public_cache_headers( $response, null, $this->briefing_request() );
+
+		$this->assertBriefingUnavailable( $response );
+	}
+
+	public function test_direct_zero_arg_briefing_callback_repins_after_invalidation(): void {
+		$this->enable_briefing_fixture();
+		$api   = new RestAPI();
+		$first = $api->get_llms_tldr();
+		self::assertSame( 200, $first->get_status() );
+
+		CacheManager::clear_family( 'discovery' );
+		$second = $api->get_llms_tldr();
+
+		self::assertSame( 200, $second->get_status() );
+		self::assertIsString( $second->get_data()['content'] );
+	}
+
+	public function test_new_briefing_request_without_permission_check_repins_after_invalidation(): void {
+		$this->enable_briefing_fixture();
+		$api           = new RestAPI();
+		$first_request = $this->briefing_request();
+		self::assertTrue( $api->check_llms_tldr_permission( $first_request ) );
+		self::assertSame( 200, $api->get_llms_tldr( $first_request )->get_status() );
+
+		CacheManager::clear_family( 'discovery' );
+		$second = $api->get_llms_tldr( $this->briefing_request() );
+
+		self::assertSame( 200, $second->get_status() );
+		self::assertIsString( $second->get_data()['content'] );
+	}
+
+	public function test_briefing_permission_uses_durable_settings_after_memo_warm_and_generation_advance(): void {
+		$result = $this->run_briefing_permission_memo_fixture();
+
+		self::assertTrue( $result['first_allowed'] );
+		self::assertTrue( $result['second_is_error'] );
+		self::assertSame( 'budgeted_briefing_disabled', $result['code'] );
+		self::assertSame( array( 'status' => 404 ), $result['data'] );
+	}
+
+	public function test_briefing_permission_durable_read_failure_returns_the_retryable_unavailable_contract(): void {
+		$result = $this->run_briefing_permission_memo_fixture();
+
+		self::assertTrue( $result['read_failure_is_error'] );
+		self::assertSame( 'cybermaps_publication_unavailable', $result['read_failure_code'] );
+		self::assertSame( 503, $result['read_failure_status'] );
+		self::assertSame( 503, $result['read_failure_response_status'] );
+		self::assertSame( 'cybermaps_publication_unavailable', $result['read_failure_response_code'] );
+		self::assertSame( '5', (string) $result['read_failure_response_headers']['Retry-After'] );
+		self::assertSame( 'no-store, max-age=0', $result['read_failure_response_headers']['Cache-Control'] );
 	}
 
 	public function test_public_discovery_response_gets_cache_policy_without_premature_byte_claims(): void {
@@ -420,6 +640,218 @@ class RestAPITest extends \WP_UnitTestCase {
 		$GLOBALS['cybermaps_mock_options']['cybermaps_settings']['api_secret'] = 'secret-value';
 		$this->assertFalse( $api->check_secret_permission( new \stdClass() ) );
 		$this->assertTrue( $api->check_secret_permission( $request ) );
+	}
+
+	/** @return array<string,mixed> */
+	private function run_briefing_permission_memo_fixture(): array {
+		$fixture = tempnam( sys_get_temp_dir(), 'briefing-permission-fixture-' );
+		self::assertIsString( $fixture );
+		file_put_contents( $fixture, $this->briefing_permission_memo_fixture() );
+
+		$process = proc_open(
+			array( PHP_BINARY, $fixture ),
+			array( 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ),
+			$pipes
+		);
+		self::assertIsResource( $process );
+		$output = stream_get_contents( $pipes[1] );
+		$error  = stream_get_contents( $pipes[2] );
+		fclose( $pipes[1] );
+		fclose( $pipes[2] );
+		$exit = proc_close( $process );
+		unlink( $fixture );
+
+		self::assertSame( 0, $exit, (string) $error );
+		$result = json_decode( (string) $output, true, 512, JSON_THROW_ON_ERROR );
+		self::assertIsArray( $result );
+		return $result;
+	}
+
+	private function briefing_permission_memo_fixture(): string {
+		$template = <<<'PHP'
+<?php
+declare(strict_types=1);
+
+define( 'CYBERMAPS_PHPUNIT', false );
+
+class WP_Error {
+	public function __construct(
+		private string $code = '',
+		private string $message = '',
+		private mixed $data = ''
+	) {}
+
+	public function get_error_code(): string {
+		return $this->code;
+	}
+
+	public function get_error_data(): mixed {
+		return $this->data;
+	}
+
+	public function get_error_message(): string {
+		return $this->message;
+	}
+}
+
+require {{BOOTSTRAP}};
+
+final class BriefingPermissionFixtureDatabase {
+	public string $options = 'wp_options';
+	public string $last_error = '';
+	public array $last_result = array();
+	public int $generation = 0;
+	public bool $fail_settings = false;
+	/** @var array<string,mixed> */
+	public array $settings = array();
+
+	public function prepare( string $sql, mixed ...$args ): array {
+		return array( 'query' => $sql, 'args' => array_values( $args ) );
+	}
+
+	public function get_var( mixed $sql ): mixed {
+		$this->last_error = '';
+		$option = is_array( $sql ) ? (string) ( $sql['args'][1] ?? '' ) : '';
+		if ( 'cybermaps_settings' === $option ) {
+			if ( $this->fail_settings ) {
+				$this->last_error = 'Simulated cybermaps_settings read failure';
+				return false;
+			}
+			return serialize( $this->settings );
+		}
+		if ( 'cybermaps_cache_generation_discovery' === $option ) {
+			return (string) $this->generation;
+		}
+		return null;
+	}
+
+	public function query( mixed $sql ): int {
+		unset( $sql );
+		return 0;
+	}
+}
+
+cybermaps_mock_reset_cache_runtime();
+$GLOBALS['wpdb'] = new BriefingPermissionFixtureDatabase();
+$settings = array(
+	'enable_discovery_hub' => '1',
+	'enable_llms_tldr' => '1',
+);
+$GLOBALS['wpdb']->settings = $settings;
+$GLOBALS['cybermaps_mock_options'] = array( 'cybermaps_settings' => $settings );
+
+\Cybermaps\Core\ConfigurationStore::settings();
+$api = new \Cybermaps\Core\RestAPI();
+$request = new class() {
+	public function get_route(): string {
+		return '/cybermaps/v1/llms-tldr';
+	}
+};
+$first = $api->check_llms_tldr_permission( $request );
+$GLOBALS['wpdb']->settings['enable_llms_tldr'] = '0';
+$GLOBALS['wpdb']->generation = 1;
+$second = $api->check_llms_tldr_permission( $request );
+$GLOBALS['wpdb']->fail_settings = true;
+$read_failure = $api->check_llms_tldr_permission( $request );
+$read_failure_data = $read_failure instanceof WP_Error ? $read_failure->get_error_data() : null;
+$read_failure_status = is_array( $read_failure_data ) && is_scalar( $read_failure_data['status'] ?? null )
+	? (int) $read_failure_data['status']
+	: 0;
+$read_failure_response = null;
+if ( $read_failure instanceof WP_Error ) {
+	$read_failure_response = new WP_REST_Response(
+		array(
+			'code' => $read_failure->get_error_code(),
+			'message' => $read_failure->get_error_message(),
+		),
+		$read_failure_status
+	);
+	$read_failure_response = $api->add_public_cache_headers( $read_failure_response, null, $request );
+}
+
+echo json_encode(
+	array(
+		'first_allowed' => true === $first,
+		'second_is_error' => $second instanceof WP_Error,
+		'code' => $second instanceof WP_Error ? $second->get_error_code() : '',
+		'data' => $second instanceof WP_Error ? $second->get_error_data() : null,
+		'read_failure_is_error' => $read_failure instanceof WP_Error,
+		'read_failure_code' => $read_failure instanceof WP_Error ? $read_failure->get_error_code() : '',
+		'read_failure_status' => $read_failure_status,
+		'read_failure_response_status' => $read_failure_response instanceof WP_REST_Response ? $read_failure_response->get_status() : 0,
+		'read_failure_response_code' => $read_failure_response instanceof WP_REST_Response ? (string) ( $read_failure_response->get_data()['code'] ?? '' ) : '',
+		'read_failure_response_headers' => $read_failure_response instanceof WP_REST_Response ? $read_failure_response->get_headers() : array(),
+	)
+);
+PHP;
+
+		return strtr(
+			$template,
+			array( '{{BOOTSTRAP}}' => var_export( dirname( __DIR__ ) . '/bootstrap.php', true ) )
+		);
+	}
+
+	private function enable_briefing_fixture(): void {
+		$GLOBALS['cybermaps_mock_options']['blog_public'] = '1';
+		$GLOBALS['cybermaps_mock_options']['cybermaps_settings']['enable_llms_tldr'] = '1';
+		$GLOBALS['cybermaps_mock_options']['cybermaps_settings']['llms_included_types'] = array( 'post' );
+		$GLOBALS['cybermaps_mock_post_types'] = array( 'post' );
+		$GLOBALS['cybermaps_mock_post_type_objects'] = array(
+			'post' => (object) array(
+				'public' => true,
+				'labels' => (object) array( 'name' => 'Posts' ),
+			),
+		);
+		$GLOBALS['cybermaps_mock_posts'][1] = (object) array(
+			'ID'                => 1,
+			'post_title'        => 'Public resource',
+			'post_content'      => 'Public literal content.',
+			'post_excerpt'      => '',
+			'post_type'         => 'post',
+			'post_status'       => 'publish',
+			'post_password'     => '',
+			'post_date_gmt'     => '2026-01-01 00:00:00',
+			'post_modified_gmt' => '2026-01-01 00:00:00',
+		);
+	}
+
+	/** @return array{RestAPI,object,\WP_REST_Response} */
+	private function disabled_briefing_not_found_exchange(): array {
+		$this->enable_briefing_fixture();
+		$GLOBALS['cybermaps_mock_options']['cybermaps_settings']['enable_llms_tldr'] = '0';
+		$api     = new RestAPI();
+		$request = $this->briefing_request();
+
+		self::assertInstanceOf( \WP_Error::class, $api->check_llms_tldr_permission( $request ) );
+
+		return array(
+			$api,
+			$request,
+			new \WP_REST_Response(
+				array(
+					'code'    => 'budgeted_briefing_disabled',
+					'message' => 'The experimental budgeted site briefing is disabled.',
+					'data'    => array( 'status' => 404 ),
+				),
+				404
+			),
+		);
+	}
+
+	private function briefing_request(): object {
+		return new class() {
+			public function get_route(): string {
+				return '/cybermaps/v1/llms-tldr';
+			}
+		};
+	}
+
+	private function assertBriefingUnavailable( \WP_REST_Response $response ): void {
+		$data = $response->get_data();
+		self::assertSame( 503, $response->get_status() );
+		self::assertSame( 'cybermaps_publication_unavailable', $data['code'] );
+		self::assertSame( '5', (string) $response->get_headers()['Retry-After'] );
+		self::assertSame( 'no-store, max-age=0', $response->get_headers()['Cache-Control'] );
 	}
 
 	private function assertPrivateNoStoreHeaders( \WP_REST_Response $response ): void {

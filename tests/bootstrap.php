@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 /**
  * PHPUnit bootstrap for Cybermaps (mock WordPress environment).
  */
@@ -77,7 +78,12 @@ if ( ! class_exists( 'WP_UnitTestCase', false ) ) {
 	class WP_UnitTestCase extends \PHPUnit\Framework\TestCase {
 		protected function setUp(): void {
 			parent::setUp();
-			// Each test has its own ownership database. Discard private bodies from the preceding fixture.
+			// Each test has its own ownership database. Discard the preceding test's
+			// legacy full-file fixture as well as its private cache bodies.
+			$test_home = sys_get_temp_dir() . '/cybermaps-phpunit-' . getmypid() . '/';
+			if ( ABSPATH === $test_home && is_file( $test_home . 'llms-full.txt' ) ) {
+				wp_delete_file( $test_home . 'llms-full.txt' );
+			}
 			$cache = sys_get_temp_dir() . '/cybermaps-publications-' . wp_hash( ABSPATH . '|1' );
 			foreach ( glob( $cache . '/*.cache' ) ?: array() as $file ) {
 				unlink( $file );
@@ -89,9 +95,15 @@ if ( ! class_exists( 'WP_UnitTestCase', false ) ) {
 	}
 }
 
+if ( ! function_exists( 'trailingslashit' ) ) {
+	function trailingslashit( $value ) {
+		return untrailingslashit( $value ) . '/';
+	}
+}
+
 if ( ! function_exists( 'get_home_path' ) ) {
 	function get_home_path() {
-		return ABSPATH;
+		return $GLOBALS['cybermaps_mock_home_path'] ?? ABSPATH;
 	}
 }
 
@@ -161,12 +173,17 @@ if ( ! function_exists( 'WP_Filesystem' ) ) {
 	function WP_Filesystem( $file = '' ) {
 	global $wp_filesystem;
 	$wp_filesystem = new class() {
+		public string $method = 'direct';
+
+		public function is_file( $path ) {
+			return is_file( $path );
+		}
 		public function is_dir( $path ) {
 			return is_dir( $path );
 		}
 
-		public function mkdir( $path, $mode = 0755 ) {
-			return mkdir( $path, $mode );
+		public function mkdir( $path, int|false $mode = false ) {
+			return mkdir( $path, false === $mode ? 0755 : $mode );
 		}
 
 		public function getchmod( $path ) {
@@ -209,10 +226,18 @@ if ( ! function_exists( 'WP_Filesystem' ) ) {
 		}
 
 		public function get_contents( $path ) {
+			$observer = $GLOBALS['cybermaps_mock_filesystem_read_observer'] ?? null;
+			if ( is_callable( $observer ) ) {
+				$observer( $path );
+			}
 			return file_get_contents( $path );
 		}
 
 		public function size( $path ) {
+			$callback = $GLOBALS['cybermaps_mock_filesystem_size'] ?? null;
+			if ( is_callable( $callback ) ) {
+				return $callback( $path );
+			}
 			return file_exists( $path ) ? filesize( $path ) : false;
 		}
 

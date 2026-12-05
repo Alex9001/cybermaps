@@ -1,6 +1,6 @@
 # Cybermaps — Technical Documentation
 
-> Version 8.1.2 · PHP 8.2 · WordPress 7.1
+> Version 8.1.3 · PHP 8.2 · WordPress 7.1
 
 Public sitemap credit is optional. In **Sitemaps**, enable **Show the CYBER MAPS
 credit on public sitemaps** to opt in. `show_sitemap_attribution` defaults to `0`
@@ -1035,6 +1035,20 @@ URLs. The operator must configure Varnish ACLs, method handling, and any
 required secret/header validation. Cybermaps does not claim portable nginx
 purge support, because nginx purge behavior depends on non-standard modules or
 CDN-specific APIs.
+
+The PURGE endpoint uses HTTPS by default. Cleartext HTTP is accepted only for
+literal loopback hosts (`localhost`, `127.0.0.1`, or `::1`, including `[::1]`
+URL syntax) because those requests do not leave the local host. Non-loopback
+HTTP endpoints are rejected even when the host is the same-origin host or is
+present in `cybermaps_varnish_purge_hosts`. A private LAN or container network
+can explicitly opt in by returning boolean true from the
+`cybermaps_varnish_allow_insecure_http` filter; the filter receives the
+validated endpoint and the bounded invalidation event. This opt-in does not
+widen host approval: unapproved hosts and endpoints with credentials, query
+strings, or fragments remain invalid. System Status reports an attention
+warning for opted-in non-loopback HTTP without exposing the endpoint or secret,
+and operators should prefer HTTPS or a loopback endpoint. PURGE requests also
+disable redirects so credentials are never forwarded across a redirect.
 
 The Advanced diagnostics provide advisory snippets for nginx, Apache,
 OpenLiteSpeed, Varnish, and common CDN edge rules. These snippets describe MIME

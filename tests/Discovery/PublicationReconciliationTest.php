@@ -113,9 +113,12 @@ final class PublicationReconciliationTest extends \WP_UnitTestCase {
 	public function test_published_save_queues_one_full_static_reconciliation_in_all_mode(): void {
 		$GLOBALS['cybermaps_mock_options']['cybermaps_settings']['static_engine_mode'] = 'all';
 		$post = $this->post( 31, 'publish' );
+		$generation = CacheManager::get_generation( 'discovery', true );
 
 		$this->manager->on_post_saved( $post->ID, $post );
+		$this->assertSame( $generation + 1, CacheManager::get_generation( 'discovery', true ) );
 		$this->manager->on_post_saved( $post->ID, $post );
+		$this->assertSame( $generation + 2, CacheManager::get_generation( 'discovery', true ) );
 
 		$this->assertArrayHasKey( 'cybermaps_bg_sync_static_files', $GLOBALS['cybermaps_mock_scheduled'] );
 		$this->assertCount( 1, $GLOBALS['cybermaps_mock_scheduled'] );

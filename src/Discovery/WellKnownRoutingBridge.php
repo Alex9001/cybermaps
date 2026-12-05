@@ -90,17 +90,27 @@ final class WellKnownRoutingBridge {
 	 */
 	public function remove(): array {
 		$path = $this->managed_path();
-		if ( '' === $path || ! file_exists( $path ) ) {
-			delete_option( self::HASH_OPTION );
-			return array( 'status' => 'not_present' );
+		if ( '' === $path ) {
+			return array( 'status' => 'conflict' );
 		}
 		$filesystem = $this->filesystem();
 		if ( null === $filesystem ) {
 			return array( 'status' => 'filesystem_unavailable' );
 		}
-		$content = $filesystem->get_contents( $path );
-		$content = is_string( $content ) ? $content : '';
-		$block   = $this->owned_block( $content );
+		$root = dirname( $path, 2 );
+		if ( GuardedPublicationCache::target_missing( $path, $root ) ) {
+			delete_option( self::HASH_OPTION );
+			return array( 'status' => 'not_present' );
+		}
+		$content = GuardedPublicationCache::read_local_body( $filesystem, $path, $root, 1024 * 1024 );
+		if ( false === $content ) {
+			return array( 'status' => 'conflict' );
+		}
+		return $this->remove_verified_block( $filesystem, $root, $path, $content );
+	}
+
+	private function remove_verified_block( object $filesystem, string $root, string $path, string $content ): array {
+		$block = $this->owned_block( $content );
 		if ( null === $block ) {
 			delete_option( self::HASH_OPTION );
 			return array( 'status' => 'not_present' );
@@ -111,7 +121,11 @@ final class WellKnownRoutingBridge {
 		}
 		$remaining = str_replace( $block, '', $content );
 		$chmod     = defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : 0644;
-		$success   = '' === trim( $remaining )
+		$current   = GuardedPublicationCache::read_local_body( $filesystem, $path, $root, 1024 * 1024 );
+		if ( $current !== $content || null !== GuardedPublicationCache::local_path_integrity_issue( $path, $root, true ) ) {
+			return array( 'status' => 'conflict' );
+		}
+		$success = '' === trim( $remaining )
 			? $filesystem->delete( $path, false, 'f' )
 			: $filesystem->put_contents( $path, $remaining, $chmod );
 		if ( ! $success ) {
@@ -157,9 +171,10 @@ final class WellKnownRoutingBridge {
 		$response = wp_safe_remote_get(
 			$url,
 			array(
-				'timeout'     => 8,
-				'redirection' => 0,
-				'headers'     => array( 'X-Cybermaps-Diagnostic' => '1' ),
+				'timeout'             => 8,
+				'redirection'         => 0,
+				'limit_response_size' => 1024,
+				'headers'             => array( 'X-Cybermaps-Diagnostic' => '1' ),
 			)
 		);
 		if ( is_wp_error( $response ) ) {
@@ -214,7 +229,7 @@ final class WellKnownRoutingBridge {
 		if ( ! function_exists( 'WP_Filesystem' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 		}
-		if ( ! WP_Filesystem() || ! is_object( $wp_filesystem ) ) {
+		if ( ! WP_Filesystem() || 'direct' !== ( $wp_filesystem->method ?? '' ) ) {
 			return null;
 		}
 		return $wp_filesystem;

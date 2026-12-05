@@ -98,6 +98,70 @@ class StaticBridgePurgeTest extends \WP_UnitTestCase {
 		$this->assertSame( 'content_changed', $result['retained']['robots.txt'] );
 	}
 
+	public static function unverifiable_targets(): array {
+		return array(
+			'oversized compatibility file' => array( 'ai.json', 'oversized', 'owned_file_too_large_to_verify' ),
+			'oversized guarded sitemap'    => array( 'sitemap.xml', 'oversized', 'owned_file_too_large_to_verify' ),
+			'dangling compatibility link'  => array( 'ai.json', 'symlink', 'publication_path_symlink' ),
+			'directory at cache path'      => array( 'sitemap.xml', 'directory', 'publication_target_not_regular' ),
+			'unavailable size'             => array( 'ai.json', 'unknown', 'ownership_size_unavailable' ),
+			'negative size'                => array( 'ai.json', 'negative', 'ownership_size_unavailable' ),
+		);
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'unverifiable_targets' )]
+	public function test_unverifiable_owned_file_is_retained_without_a_body_read( string $name, string $kind, string $code ): void {
+		$bridge = StaticBridge::get_instance();
+		self::assertTrue( $bridge->write_file( $name, 'owned' ) );
+		$hashes = get_option( 'cybermaps_static_hashes' );
+		$path   = $bridge->get_file_path( $name );
+		global $wp_filesystem;
+		try {
+			if ( 'oversized' === $kind ) {
+				$limit = 'ai.json' === $name ? 4 : 16;
+				self::assertTrue( $wp_filesystem->put_contents( $path, str_repeat( 'x', $limit * 1024 * 1024 + 1 ) ) );
+			} elseif ( 'directory' === $kind || 'symlink' === $kind ) {
+				self::assertTrue( $wp_filesystem->delete( $path ) );
+				self::assertTrue( 'symlink' === $kind ? symlink( $path . '.absent', $path ) : $wp_filesystem->mkdir( $path ) );
+			} else {
+				$GLOBALS['cybermaps_mock_filesystem_size'] = static fn() => 'unknown' === $kind ? false : -1;
+			}
+			$GLOBALS['cybermaps_mock_filesystem_read_observer'] = static function ( $read ) use ( $path ): void {
+				self::assertNotSame( $path, $read, 'Rejected target reached the whole-file read.' );
+			};
+			self::assertFalse( $bridge->write_file( $name, 'replacement' ) );
+			self::assertSame( 'conflict', $bridge->get_last_write_result()['status'] );
+			self::assertSame( $code, $bridge->get_last_write_result()['code'] );
+			$result = $bridge->purge_all();
+			self::assertContains( $code, $result['retained'] );
+			self::assertSame( $hashes, get_option( 'cybermaps_static_hashes' ) );
+			if ( 'sitemap.xml' === $name ) {
+				self::assertNull( $bridge->read_current_publication( $name ) );
+			}
+		} finally {
+			unset( $GLOBALS['cybermaps_mock_filesystem_read_observer'], $GLOBALS['cybermaps_mock_filesystem_size'] );
+			if ( 'directory' === $kind ) {
+				$wp_filesystem->delete( $path, false, 'd' );
+			} else {
+				wp_delete_file( $path );
+			}
+		}
+	}
+
+	public function test_failed_publication_purge_reports_an_untracked_symlink(): void {
+		$name = 'ai.json';
+		$path = ABSPATH . $name;
+		self::assertTrue( symlink( $path . '.missing', $path ) );
+		try {
+			$result = StaticBridge::get_instance()->purge_all( '', '', 'failed_publication', array( $name ) );
+			self::assertSame( 'publication_path_symlink', $result['retained'][ $name ] );
+			self::assertSame( 'publication_path_symlink', get_option( 'cybermaps_static_write_errors' )[ $name ]['code'] );
+			self::assertTrue( is_link( $path ) );
+		} finally {
+			wp_delete_file( $path );
+		}
+	}
+
 	public function test_write_refuses_to_replace_untracked_existing_file(): void {
 		$original = "User-agent: *\nDisallow: /private/\n";
 		file_put_contents( ABSPATH . 'robots.txt', $original );

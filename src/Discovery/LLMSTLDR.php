@@ -98,20 +98,25 @@ class LLMSTLDR {
 	}
 
 	public function get_content( bool $skip_cache = false, string $language = '' ): string {
+		$generation = CacheManager::get_generation( 'discovery', true );
+		self::require_current_generation( $generation );
 		$key = self::CACHE_KEY;
 		if ( '' !== $language ) {
 			$key .= ':' . sanitize_key( $language );
 		}
-		$producer = static function () use ( $language ): string {
-			$settings = \Cybermaps\Core\ConfigurationStore::settings();
-			$result   = ( new LLMSTLDRGenerator( new PublicationInventory( $settings, null, $language ) ) )->generate_publication(
+		$producer = static function () use ( $language, $generation ): string {
+			self::require_current_generation( $generation );
+			$settings = \Cybermaps\Core\ConfigurationStore::publication_settings();
+			\Cybermaps\Core\ConfigurationStore::publication_discovery();
+			$result = ( new LLMSTLDRGenerator( new PublicationInventory( $settings, null, $language ) ) )->generate_publication(
 				$settings,
 				(string) get_bloginfo( 'name' )
 			);
+			self::require_current_generation( $generation );
 			return (string) $result['output'];
 		};
 
-		return (string) CacheManager::remember(
+		$output = (string) CacheManager::remember(
 			$key,
 			self::CACHE_TTL,
 			'discovery',
@@ -127,5 +132,14 @@ class LLMSTLDR {
 			60,
 			$skip_cache
 		);
+		self::require_current_generation( $generation );
+		return $output;
+	}
+
+	/** Cache admission alone cannot authorize returning a revoked briefing. */
+	private static function require_current_generation( int $generation ): void {
+		if ( $generation < 0 || CacheManager::get_generation( 'discovery', true ) !== $generation ) {
+			throw new BuildUnavailableException( esc_html__( 'Cybermaps content changed during budgeted briefing publication. Please retry shortly.', 'cybermaps' ) );
+		}
 	}
 }

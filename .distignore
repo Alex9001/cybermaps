@@ -2,6 +2,7 @@
 /.wordpress-org
 /bin
 /docs
+/infrastructure
 /tests
 /vendor
 /.distignore

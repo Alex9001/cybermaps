@@ -1,9 +1,9 @@
 {
     "plugin": "CYBERMAPS: XML Sitemaps & llms.txt",
-    "version": "8.1.2",
+    "version": "8.1.3",
     "php_min": "8.2",
     "wp_min": "7.1",
-    "generated_at": "2026-11-22T02:33:06+00:00",
+    "generated_at": "2026-12-05T09:19:26+00:00",
     "discovery_endpoints": [
         {
             "id": "manifest",
@@ -1247,12 +1247,12 @@
             "api_secret",
             "delete_data_on_uninstall"
         ],
-        "catalog_hash": "68cf5e35e3ca2d649480cf45e2cbc8d618b82e2c62757c92b8ea80cd445f1575",
-        "schema_hash": "14418f63d4c808d48a07a2214f0daaf4f9a3b4bf3ffb9017dcae012575f535b1",
+        "catalog_hash": "b35e0b5a68e60599e1f09dedd04db00d3840ea1635607d2db8e696ff08f0937a",
+        "schema_hash": "88f8e57030f4d639e347ada8cadeb25428800db4b04e5e9d1ae9524b4fbdc119",
         "guide_path": "docs/ai-configuration.md",
         "guide_url": "https://cybermaps.dev/docs/ai-configuration/",
-        "schema_url": "https://cybermaps.dev/specs/ai-configuration/8.1.2/schema.json",
-        "catalog_url": "https://cybermaps.dev/specs/ai-configuration/8.1.2/catalog.json",
+        "schema_url": "https://cybermaps.dev/specs/ai-configuration/8.1.3/schema.json",
+        "catalog_url": "https://cybermaps.dev/specs/ai-configuration/8.1.3/catalog.json",
         "compatibility": {
             "format_version": "exact",
             "plugin_version": "warning_on_mismatch",

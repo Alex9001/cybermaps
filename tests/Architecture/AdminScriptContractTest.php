@@ -52,8 +52,8 @@ final class AdminScriptContractTest extends TestCase {
 		$root = dirname( __DIR__, 2 );
 		foreach ( array( 'src/CLI/Command.php', 'src/Sitemap/Orchestrator.php' ) as $relative ) {
 			$source = (string) file_get_contents( $root . '/' . $relative );
-			$this->assertStringContainsString(
-				"CacheManager::clear_family( 'discovery' )",
+			$this->assertMatchesRegularExpression(
+				"/CacheManager::clear_family\\(\\s*'discovery'(?:\\s*,|\\s*\\))/",
 				$source,
 				$relative
 			);

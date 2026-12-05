@@ -202,7 +202,7 @@ class Plugin {
 		}
 		if ( ! self::$edge_cache_hooks_registered && self::$edge_cache_coordinator instanceof \Cybermaps\Integration\EdgeCache\Coordinator ) {
 			self::$edge_cache_coordinator->register_hooks();
-			add_action( 'cybermaps_cache_family_invalidated', array( self::class, 'on_cache_family_invalidated' ), 10, 2 );
+			add_action( 'cybermaps_cache_family_invalidated', array( self::class, 'on_cache_family_invalidated' ), 10, 3 );
 			add_action( Lifecycle::RUNTIME_COUNTER_CLEANUP_HOOK, array( self::class, 'cleanup_runtime_counters' ) );
 			add_action( RuntimeCounterStore::CLEANUP_CONTINUATION_HOOK, array( self::class, 'cleanup_runtime_counters' ) );
 			self::$edge_cache_hooks_registered = true;
@@ -581,8 +581,8 @@ class Plugin {
 		RuntimeCounterStore::cleanup_expired();
 	}
 
-	public static function on_cache_family_invalidated( string $family, int $generation ): void {
-		$plan = self::edge_invalidation_plan( $family );
+	public static function on_cache_family_invalidated( string $family, int $generation, bool $expects_well_known_static = false ): void {
+		$plan = self::edge_invalidation_plan( $family, $expects_well_known_static );
 		if ( empty( $plan ) || ! isset( $plan['family'], $plan['urls'], $plan['wait_for_static'] ) ) {
 			return;
 		}
@@ -618,7 +618,7 @@ class Plugin {
 	/**
 	 * @return array{family:string,urls:string[],wait_for_static:bool,url_scope_complete:bool}|array{}
 	 */
-	private static function edge_invalidation_plan( string $family ): array {
+	private static function edge_invalidation_plan( string $family, bool $expects_well_known_static = false ): array {
 		$settings    = ConfigurationStore::settings();
 		$static_mode = \Cybermaps\Discovery\StaticBridge::get_mode( $settings );
 
@@ -627,7 +627,7 @@ class Plugin {
 				'family'             => 'discovery',
 				'urls'               => self::discovery_invalidation_urls(),
 				'url_scope_complete' => false,
-				'wait_for_static'    => 'off' !== $static_mode,
+				'wait_for_static'    => 'all' === $static_mode || ( 'well_known' === $static_mode && $expects_well_known_static ),
 			),
 			'sitemap'   => array(
 				'family'             => 'sitemap',

@@ -290,6 +290,52 @@ final class TranslationRegistryTest extends \WP_UnitTestCase {
 		);
 	}
 
+	public function test_fresh_group_members_are_type_scoped_uncached_and_normalized(): void {
+		$GLOBALS['wpdb']->rows[] = array(
+			'id' => 3, 'group_id' => 10, 'site_id' => 2, 'item_id' => 300, 'item_type' => 'term', 'lang_code' => 'de-DE',
+		);
+		$GLOBALS['wpdb']->rows[] = array(
+			'id' => 4, 'group_id' => 10, 'site_id' => 2, 'item_id' => 400, 'item_type' => 'post', 'lang_code' => '--bad--',
+		);
+		$GLOBALS['wpdb']->rows[] = array(
+			'id' => 5, 'group_id' => 11, 'site_id' => 2, 'item_id' => 500, 'item_type' => 'post', 'lang_code' => 'pt-BR',
+		);
+
+		$registry = new TranslationRegistry();
+		$this->assertSame(
+			array(
+				array( 'blog_id' => 1, 'object_id' => 100, 'language_code' => 'en' ),
+				array( 'blog_id' => 1, 'object_id' => 200, 'language_code' => 'fr' ),
+				array( 'blog_id' => 2, 'object_id' => 400, 'language_code' => '' ),
+			),
+			$registry->get_group_members_fresh( 10, 'post' )
+		);
+
+		$GLOBALS['wpdb']->rows[1]['lang_code'] = 'fr-CA';
+		set_transient( 'cybermaps_trans_1_100_post', array( 'stale' ), HOUR_IN_SECONDS );
+		$this->assertSame(
+			'fr-CA',
+			$registry->get_group_members_fresh( 10, 'post' )[1]['language_code'],
+			'Fresh member reads must observe database changes rather than cached public translations.'
+		);
+		$this->assertSame(
+			array( array( 'blog_id' => 2, 'object_id' => 300, 'language_code' => 'de-DE' ) ),
+			$registry->get_group_members_fresh( 10, 'term' )
+		);
+	}
+
+	public function test_fresh_group_members_include_members_beyond_the_public_read_limit(): void {
+		for ( $id = 3; $id <= 101; ++$id ) {
+			$GLOBALS['wpdb']->rows[] = array(
+				'id' => $id, 'group_id' => 10, 'site_id' => 2, 'item_id' => $id, 'item_type' => 'post', 'lang_code' => 'fr-CA',
+			);
+		}
+
+		$members = ( new TranslationRegistry() )->get_group_members_fresh( 10 );
+		$this->assertCount( 101, $members );
+		$this->assertSame( array( 'blog_id' => 2, 'object_id' => 101, 'language_code' => 'fr-CA' ), $members[100] );
+	}
+
 	public function test_invalid_language_does_not_mutate_the_registry(): void {
 		$before = $GLOBALS['wpdb']->rows;
 

@@ -20,14 +20,15 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Coordinates portable invalidation events and opt-in adapter delivery.
  */
 final class Coordinator {
-	private const STATUS_OPTION  = 'cybermaps_edge_cache_delivery_status';
-	private const PENDING_OPTION = 'cybermaps_edge_cache_pending_static';
-	private const MAX_URLS       = 50;
-	private const MAX_EVENTS     = 20;
-	private const MAX_RETRIES    = 3;
-	private const MAX_URL_LENGTH = 2048;
-	private const CAS_ATTEMPTS   = 8;
-	private string $queue_error  = 'queue_storage_failed';
+	private const STATUS_OPTION       = 'cybermaps_edge_cache_delivery_status';
+	private const PENDING_OPTION      = 'cybermaps_edge_cache_pending_static';
+	private const MAX_URLS            = 50;
+	private const MAX_EVENTS          = 20;
+	private const MAX_RETRIES         = 3;
+	private const MAX_URL_LENGTH      = 2048;
+	private const CAS_ATTEMPTS        = 8;
+	private const STATIC_WAIT_TIMEOUT = 300;
+	private string $queue_error       = 'queue_storage_failed';
 
 	/**
 	 * Register completion, retry and bounded scheduling recovery hooks. Core
@@ -45,14 +46,21 @@ final class Coordinator {
 	 *
 	 * @param string   $family Publication family.
 	 * @param string[] $urls Exact public URLs.
-	 * @param bool     $wait_for_static Require a complete static reconciliation.
+	 * @param bool     $wait_for_static Wait for static reconciliation up to the fail-safe deadline.
 	 * @param bool     $url_scope_complete Whether the exact URL list covers the affected publication scope.
 	 * @return array<string,mixed>
 	 */
 	public function invalidate( string $family, array $urls = array(), bool $wait_for_static = false, bool $url_scope_complete = true ): array {
 		$event = $this->event( $family, $urls, $url_scope_complete );
 		if ( $wait_for_static ) {
-			$queued = $this->queue_static( $event );
+			$event['static_wait_until'] = time() + self::STATIC_WAIT_TIMEOUT;
+			$queued                     = $this->queue_static( $event );
+			if ( $queued ) {
+				$next_attempt = $this->next_pending_wakeup( $this->pending_events() );
+				if ( null !== $next_attempt ) {
+					$this->schedule_retry( $next_attempt );
+				}
+			}
 			return $this->record(
 				$event,
 				array(
@@ -96,34 +104,93 @@ final class Coordinator {
 
 	/** Recover stranded scheduling without dispatching or advancing attempts. */
 	private function schedule_pending_retry(): void {
-		$next_attempt = null;
-		foreach ( $this->pending_events() as $event ) {
-			if ( ! is_array( $event ) || empty( $event['static_ready'] ) || '' === $this->event_token( $event ) ) {
-				continue;
-			}
-			$timestamp    = (int) ( $event['next_attempt'] ?? 0 );
-			$next_attempt = null === $next_attempt ? $timestamp : min( $next_attempt, $timestamp );
+		$pending      = $this->pending_events();
+		$next_attempt = $this->next_pending_wakeup( $pending );
+		if ( null === $next_attempt ) {
+			return;
 		}
-		if ( null !== $next_attempt ) {
-			$scheduled = $this->schedule_retry( $next_attempt );
-			foreach ( $this->pending_events() as $event ) {
-				if ( is_array( $event ) && ! empty( $event['static_ready'] ) ) {
-					$this->record( $event, array( 'status' => $scheduled ? 'retry_pending' : 'schedule_failed' ) );
-				}
+
+		$scheduled = $this->schedule_retry( $next_attempt );
+		foreach ( $pending as $event ) {
+			if ( is_array( $event ) && ! empty( $event['static_ready'] ) ) {
+				$this->record( $event, array( 'status' => $scheduled ? 'retry_pending' : 'schedule_failed' ) );
 			}
 		}
 	}
 
-	/** Retry only events that a completed static sync already made publishable. */
+	/** Find the earliest retry or static wait expiration. */
+	private function next_pending_wakeup( array $pending ): ?int {
+		$next_attempt = null;
+		foreach ( $pending as $event ) {
+			if ( ! is_array( $event ) || '' === $this->event_token( $event ) ) {
+				continue;
+			}
+			$timestamp = $this->pending_wakeup_timestamp( $event );
+			if ( null === $timestamp ) {
+				continue;
+			}
+			$next_attempt = null === $next_attempt ? $timestamp : min( $next_attempt, $timestamp );
+		}
+		return $next_attempt;
+	}
+
+	/** Return the next wakeup owned by one pending event, if it has one. */
+	private function pending_wakeup_timestamp( array $event ): ?int {
+		if ( ! empty( $event['static_ready'] ) ) {
+			return max( 0, (int) ( $event['next_attempt'] ?? 0 ) );
+		}
+
+		$deadline = $this->static_wait_deadline( $event );
+		return $deadline > 0 ? $deadline : null;
+	}
+
+	/** Resolve the bounded fail-safe deadline for a static-waiting event. */
+	private function static_wait_deadline( array $event ): int {
+		$deadline = (int) ( $event['static_wait_until'] ?? 0 );
+		if ( $deadline > 0 ) {
+			return $deadline;
+		}
+
+		$created = (int) ( $event['time'] ?? 0 );
+		return $created > 0 ? $created + self::STATIC_WAIT_TIMEOUT : 0;
+	}
+
+	/** Retry events that are publishable or whose bounded static wait expired. */
 	public function retry_pending(): void {
 		$now = time();
 		foreach ( $this->pending_events() as $event ) {
-			if ( ! is_array( $event ) || empty( $event['static_ready'] ) || (int) ( $event['next_attempt'] ?? 0 ) > $now ) {
+			if ( ! is_array( $event ) || '' === $this->event_token( $event ) ) {
 				continue;
 			}
-			$this->deliver_pending_event( $event );
+			if ( empty( $event['static_ready'] ) ) {
+				$this->promote_expired_static_wait( $event, $now );
+				continue;
+			}
+			if ( (int) ( $event['next_attempt'] ?? 0 ) <= $now ) {
+				$this->deliver_pending_event( $event );
+			}
 		}
 		$this->schedule_pending_retry();
+	}
+
+	/**
+	 * A bounded static wait is a fail-safe, not proof that reconciliation
+	 * succeeded. Once it expires, privacy correctness takes precedence over the
+	 * missing completion signal and the event enters the ordinary retry path.
+	 */
+	private function promote_expired_static_wait( array $event, int $now ): void {
+		$deadline = $this->static_wait_deadline( $event );
+		if ( $deadline < 1 || $deadline > $now ) {
+			return;
+		}
+
+		$event['static_ready'] = true;
+		$event['next_attempt'] = 0;
+		if ( ! $this->replace_pending_event( $event ) ) {
+			$this->record( $event, array( 'status' => $this->queue_error ) );
+			return;
+		}
+		$this->deliver_pending_event( $event );
 	}
 
 	/**
@@ -371,7 +438,7 @@ final class Coordinator {
 	private function replace_pending_event( array $event, bool $append = false ): bool {
 		$token = $this->event_token( $event );
 		return $this->mutate_pending(
-			static function ( array $pending ) use ( $token, $event, $append ): array|false {
+			function ( array $pending ) use ( $token, $event, $append ): array|false {
 				foreach ( $pending as $index => $stored ) {
 					if ( is_array( $stored ) && ( $stored['id'] ?? '' ) === $token ) {
 						$pending[ $index ] = $event;
@@ -380,6 +447,12 @@ final class Coordinator {
 				}
 				if ( ! $append || '' === $token ) {
 					return $pending;
+				}
+				foreach ( $pending as $index => $stored ) {
+					if ( is_array( $stored ) && self::same_unready_static_coverage( $stored, $event ) ) {
+						$pending[ $index ] = $this->with_earliest_static_wait( $event, $stored );
+						return $pending;
+					}
 				}
 				if ( count( $pending ) >= self::MAX_EVENTS ) {
 					return false;
@@ -390,6 +463,41 @@ final class Coordinator {
 		);
 	}
 
+	/** Keep the original fail-safe bound even when more writes replace an event. */
+	private function with_earliest_static_wait( array $event, array $stored ): array {
+		$deadline = $this->static_wait_deadline( $stored );
+		if ( $deadline > 0 ) {
+			$event['static_wait_until'] = min( $event['static_wait_until'], $deadline );
+		}
+		return $event;
+	}
+
+	/**
+	 * Match only waiting events whose edge coverage is exactly interchangeable.
+	 * Distinct URL coverage and already publishable retries must remain separate.
+	 */
+	private static function same_unready_static_coverage( array $stored, array $event ): bool {
+		if ( ! empty( $stored['static_ready'] ) || ! empty( $event['static_ready'] ) ) {
+			return false;
+		}
+
+		return (string) ( $stored['family'] ?? '' ) === (string) ( $event['family'] ?? '' )
+			&& self::coverage_values( $stored, 'urls' ) === self::coverage_values( $event, 'urls' )
+			&& self::coverage_values( $stored, 'tags' ) === self::coverage_values( $event, 'tags' )
+			&& (bool) ( $stored['url_scope_complete'] ?? false ) === (bool) ( $event['url_scope_complete'] ?? false );
+	}
+
+	/**
+	 * Coverage is a set: transport order must not defeat coalescing.
+	 *
+	 * @return array<int,mixed>
+	 */
+	private static function coverage_values( array $event, string $key ): array {
+		$values = array_values( (array) ( $event[ $key ] ?? array() ) );
+		sort( $values, SORT_STRING );
+		return $values;
+	}
+
 	private function remove_pending_event( string $token ): void {
 		$removed = $this->mutate_pending(
 			static fn( array $pending ): array => array_values(
@@ -398,6 +506,15 @@ final class Coordinator {
 		);
 		if ( ! $removed ) {
 			$this->record( array( 'id' => $token ), array( 'status' => $this->queue_error ) );
+			return;
+		}
+		if ( array() === $this->pending_events() && function_exists( 'wp_clear_scheduled_hook' ) ) {
+			wp_clear_scheduled_hook( 'cybermaps_edge_cache_retry' );
+			// An append can race the cron cleanup after the empty queue read.
+			$next_attempt = $this->next_pending_wakeup( $this->pending_events() );
+			if ( null !== $next_attempt ) {
+				$this->schedule_retry( $next_attempt );
+			}
 		}
 	}
 

@@ -2,6 +2,10 @@
 declare(strict_types=1);
 namespace Cybermaps\Admin\Settings;
 
+use Cybermaps\Admin\ConfigurationMutationStore;
+use Cybermaps\Admin\Settings\Sanitizers\SettingsAdvancedNormalizer;
+use Cybermaps\Core\ConfigurationStore;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -250,6 +254,62 @@ class SettingsAjax {
 	}
 
 	/**
+	 * Rotate the private REST API secret and disclose the replacement once.
+	 */
+	public static function ajax_rotate_api_secret(): void {
+		self::require_post_request();
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'cybermaps' ) ), 403 );
+		}
+		check_ajax_referer( 'cybermaps_rotate_api_secret', 'nonce' );
+
+		try {
+			$new_secret = self::persist_rotated_api_secret();
+		} catch ( \Throwable $error ) {
+			$new_secret = null;
+		}
+
+		if ( null === $new_secret ) {
+			wp_send_json_error(
+				array( 'message' => __( 'Cybermaps could not confirm the API secret rotation. Try rotating again.', 'cybermaps' ) ),
+				500
+			);
+		}
+
+		nocache_headers();
+		header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
+		wp_send_json_success(
+			array(
+				'secret'  => $new_secret,
+				'message' => __( 'A new API secret was generated. Copy it now; it will not be shown again.', 'cybermaps' ),
+			)
+		);
+	}
+
+	/** Change only the secret and detect a concurrent settings write. */
+	private static function persist_rotated_api_secret(): ?string {
+		$before     = ConfigurationMutationStore::read( 'cybermaps_settings' );
+		$settings   = is_array( $before['value'] ) ? $before['value'] : array();
+		$previous   = $settings['api_secret'] ?? '';
+		$new_secret = SettingsAdvancedNormalizer::generate_api_secret( is_scalar( $previous ) ? (string) $previous : '' );
+
+		$settings['api_secret'] = $new_secret;
+		$after                  = ConfigurationMutationStore::target( $settings );
+		if ( ! ConfigurationMutationStore::write( 'cybermaps_settings', $before, $after ) ) {
+			return null;
+		}
+
+		ConfigurationStore::reset_memo();
+		try {
+			ConfigurationMutationStore::notify( 'cybermaps_settings', $before, $after );
+		} catch ( \Throwable ) {
+			// The replacement is already stored and must still be disclosed to the administrator.
+			return $new_secret;
+		}
+		return $new_secret;
+	}
+
+	/**
 	 * Read the bounded exchange payload shared by preview and apply actions.
 	 *
 	 * @return array{content:string,mode:string}
@@ -340,8 +400,8 @@ class SettingsAjax {
 	 * Reject state-changing AJAX actions sent with a safe/read-only method.
 	 */
 	private static function require_post_request(): void {
-		$request_method = isset( $_SERVER['REQUEST_METHOD'] )
-			? strtoupper( sanitize_text_field( wp_unslash( (string) $_SERVER['REQUEST_METHOD'] ) ) )
+		$request_method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] )
+			? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) )
 			: '';
 		if ( 'POST' !== $request_method ) {
 			wp_send_json_error(

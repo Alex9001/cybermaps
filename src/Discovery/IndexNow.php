@@ -327,7 +327,9 @@ class IndexNow {
 		$response = wp_safe_remote_get(
 			$key_url,
 			array(
-				'timeout' => 2,
+				'timeout'             => 2,
+				'redirection'         => 0,
+				'limit_response_size' => 1024,
 			)
 		);
 
@@ -335,8 +337,8 @@ class IndexNow {
 		$message = __( 'The IndexNow key URL did not return HTTP 200 with the expected body.', 'cybermaps' );
 		if ( ! is_wp_error( $response ) ) {
 			$code = (int) wp_remote_retrieve_response_code( $response );
-			$body = trim( (string) wp_remote_retrieve_body( $response ) );
-			if ( 200 === $code && hash_equals( $key, $body ) ) {
+			$body = (string) wp_remote_retrieve_body( $response );
+			if ( 200 === $code && strlen( $body ) < 1024 && hash_equals( $key, trim( $body ) ) ) {
 				$success = true;
 				$message = __( 'The public IndexNow key URL responded correctly.', 'cybermaps' );
 			}

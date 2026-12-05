@@ -11,7 +11,9 @@ routes = [
 CLOUDFLARE_OAUTH_CLIENT_ID = "544b1a755ac5e65da02473537d92f915"
 CLOUDFLARE_OAUTH_SCOPES = "zone.read zone-transform-rules.write cache-settings.write"
 CLOUDFLARE_OAUTH_REDIRECT_URI = "https://connect.cybermaps.dev/cloudflare/callback"
-DAILY_TRANSACTION_LIMIT = "1500"
+# Maximum concurrent unexpired OAuth transactions. DAILY_TRANSACTION_LIMIT is
+# still read as a legacy fallback only when ACTIVE_TRANSACTION_LIMIT is absent.
+ACTIVE_TRANSACTION_LIMIT = "1500"
 MAX_TRANSACTION_POLLS = "48"
 
 [observability]

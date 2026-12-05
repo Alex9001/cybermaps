@@ -79,49 +79,47 @@ final class ManagedHtaccess {
 		}
 	}
 
-	/** @return array{0:object,1:string} */
+	/** @return array{0:object,1:string,2:string} */
 	private function filesystem(): array {
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		global $wp_filesystem;
 		if ( ! WP_Filesystem() || ! is_object( $wp_filesystem ) || 'direct' !== $wp_filesystem->method ) {
 			throw new \RuntimeException( esc_html__( 'Automatic configuration requires direct WordPress filesystem access. No credentials are stored.', 'cybermaps' ) );
 		}
-		require_once ABSPATH . 'wp-admin/includes/misc.php';
-		$path = trailingslashit( get_home_path() ) . '.htaccess';
-		if ( is_link( $path ) || ! $wp_filesystem->exists( dirname( $path ) . '/index.php' ) ) {
+		$home = trailingslashit( get_home_path() );
+		$root = GuardedPublicationCache::canonical_local_root( $home );
+		$path = trailingslashit( $root ) . '.htaccess';
+		if ( '' === $root || ! $wp_filesystem->exists( dirname( $path ) . '/index.php' ) ) {
 			throw new \RuntimeException( esc_html__( 'The WordPress front-controller root could not be safely identified.', 'cybermaps' ) );
 		}
-		return array( $wp_filesystem, $path );
+		return array( $wp_filesystem, $path, $home . '.htaccess' );
 	}
 
 	/** @param object $filesystem WordPress filesystem implementation. */
-	private function read( object $filesystem, string $path ): string {
-		if ( ! $filesystem->exists( $path ) ) {
-			return '';
+	private function read( object $filesystem, string $path ): ?string {
+		$root = dirname( $path );
+		if ( GuardedPublicationCache::target_missing( $path, $root ) ) {
+			return null;
 		}
-		if ( $filesystem->size( $path ) > 1024 * 1024 ) {
-			throw new \RuntimeException( esc_html__( 'The existing .htaccess exceeds the safe configuration size limit.', 'cybermaps' ) );
-		}
-		$content = $filesystem->get_contents( $path );
+		$content = GuardedPublicationCache::read_local_body( $filesystem, $path, $root, 1024 * 1024 );
 		if ( ! is_string( $content ) ) {
-			throw new \RuntimeException( esc_html__( 'Cybermaps could not read .htaccess. No configuration was replaced.', 'cybermaps' ) );
+			throw new \RuntimeException( esc_html__( 'Cybermaps could not verify the contents of .htaccess. Check the file before retrying.', 'cybermaps' ) );
 		}
 		return $content;
 	}
 
 	private function write_change( bool $install ): void {
-		list( $filesystem, $path ) = $this->filesystem();
-		$original                  = $this->read( $filesystem, $path );
-		$state                     = self::state();
-		if ( ! empty( $state['block'] ) && ( $state['path'] ?? '' ) !== $path ) {
+		list( $filesystem, $path, $configured_path ) = $this->filesystem();
+
+		$expected = $this->read( $filesystem, $path );
+		$original = $expected ?? '';
+		$state    = self::state();
+		if ( ! empty( $state['block'] ) && ! in_array( $state['path'] ?? '', array( $path, $configured_path ), true ) ) {
 			throw new \RuntimeException( esc_html__( 'The WordPress root changed since installation. The previous configuration was preserved for manual review.', 'cybermaps' ) );
 		}
 		$remainder   = $this->without_owned_block( $original, $state );
 		$block       = $install ? $this->block() : '';
 		$replacement = $block . $remainder;
-		if ( ! hash_equals( hash( 'sha256', $original ), hash( 'sha256', $this->read( $filesystem, $path ) ) ) ) {
-			throw new \RuntimeException( esc_html__( '.htaccess changed during the operation. Retry after other configuration changes finish.', 'cybermaps' ) );
-		}
 		// Retain recovery data before touching the file; never expose its contents in UI.
 		$pending = array(
 			'path'     => $path,
@@ -129,17 +127,7 @@ final class ManagedHtaccess {
 			'previous' => $original,
 			'message'  => __( 'Configuration write pending.', 'cybermaps' ),
 		);
-		update_option( self::OPTION, $pending, false );
-		if ( get_option( self::OPTION ) !== $pending ) {
-			throw new \RuntimeException( esc_html__( 'Cybermaps could not save configuration recovery data. No file was changed.', 'cybermaps' ) );
-		}
-		$mode = defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : 0644;
-		if ( ! $filesystem->put_contents( $path, $replacement, $mode ) ) {
-			if ( $filesystem->put_contents( $path, $original, $mode ) ) {
-				update_option( self::OPTION, $state, false );
-			}
-			throw new \RuntimeException( esc_html__( '.htaccess could not be written. Cybermaps attempted to restore the previous content.', 'cybermaps' ) );
-		}
+		$this->replace_snapshot( $filesystem, $path, $expected, $replacement, $state, $pending );
 		update_option(
 			self::OPTION,
 			array(
@@ -149,6 +137,52 @@ final class ManagedHtaccess {
 			),
 			false
 		);
+	}
+
+	private function replace_snapshot( object $filesystem, string $path, ?string $expected, string $replacement, array $state, array $pending ): void {
+		$mode = defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : 0644;
+		try {
+			update_option( self::OPTION, $pending, false );
+			if ( get_option( self::OPTION ) !== $pending ) {
+				throw new \RuntimeException( esc_html__( 'Cybermaps could not save configuration recovery data. No file was changed.', 'cybermaps' ) );
+			}
+			if ( strlen( $replacement ) > 1024 * 1024 || ! $this->matches_snapshot( $filesystem, $path, $expected ) ) {
+				throw new \RuntimeException( esc_html__( '.htaccess changed or exceeds the configuration size limit. The file was preserved.', 'cybermaps' ) );
+			}
+		} catch ( \Throwable $error ) {
+			update_option( self::OPTION, $state, false );
+			throw $error;
+		}
+		if ( ! $filesystem->put_contents( $path, $replacement, $mode ) ) {
+			if ( $this->restore_snapshot( $filesystem, $path, $expected, $replacement, $mode ) ) {
+				update_option( self::OPTION, $state, false );
+			}
+			throw new \RuntimeException( esc_html__( '.htaccess could not be written. Check the file before retrying.', 'cybermaps' ) );
+		}
+	}
+
+	private function restore_snapshot( object $filesystem, string $path, ?string $expected, string $replacement, int $mode ): bool {
+		if ( $this->matches_snapshot( $filesystem, $path, $expected ) ) {
+			return true;
+		}
+		if ( ! $this->matches_snapshot( $filesystem, $path, $replacement ) ) {
+			return false;
+		}
+		$restored = null === $expected
+			? $filesystem->delete( $path, false, 'f' )
+			: $filesystem->put_contents( $path, $expected, $mode );
+		return $restored && $this->matches_snapshot( $filesystem, $path, $expected );
+	}
+
+	/** Compare with the expected contents and recheck containment after the transport read. */
+	private function matches_snapshot( object $filesystem, string $path, ?string $expected ): bool {
+		$current = $this->read( $filesystem, $path );
+		if ( null === $expected ) {
+			return null === $current && GuardedPublicationCache::target_missing( $path, dirname( $path ) )
+				&& null === GuardedPublicationCache::local_path_integrity_issue( $path, dirname( $path ), false );
+		}
+		return null !== $current && hash_equals( hash( 'sha256', $expected ), hash( 'sha256', $current ) )
+			&& null === GuardedPublicationCache::local_path_integrity_issue( $path, dirname( $path ), true );
 	}
 
 	/** @param array<string,mixed> $state Saved ownership record. */

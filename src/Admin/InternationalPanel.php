@@ -9,6 +9,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 class InternationalPanel {
 	private \Cybermaps\Core\TranslationRegistry $registry;
 
+	/**
+	 * Most recent relationship validation failure.
+	 *
+	 * @var array{code:string,message:string,status:int}|null
+	 */
+	private ?array $relationship_failure = null;
+
 	public function __construct( ?\Cybermaps\Core\TranslationRegistry $registry = null ) {
 		$this->registry = $registry ?? new \Cybermaps\Core\TranslationRegistry();
 	}
@@ -126,7 +133,8 @@ class InternationalPanel {
 			return new \WP_Error( 'cybermaps_translation_forbidden', __( 'This post cannot be updated through the translation panel.', 'cybermaps' ), array( 'status' => 403 ) );
 		}
 		if ( ! $this->apply_relationship_action( $post_id, $action, $group_id ) ) {
-			return new \WP_Error( 'cybermaps_translation_invalid', self::action_failure_message(), array( 'status' => 400 ) );
+			$failure = $this->relationship_failure( 400 );
+			return new \WP_Error( $failure['code'], $failure['message'], array( 'status' => $failure['status'] ) );
 		}
 
 		return new \WP_REST_Response( $this->get_editor_state( $post_id ) );
@@ -192,11 +200,12 @@ class InternationalPanel {
 		$action = self::relationship_action( $group_id, $unlink, $create, $resume );
 
 		if ( '' !== $action && ! $this->apply_relationship_action( (int) $post_id, $action, $group_id, $lang ) ) {
+			$failure = $this->relationship_failure( 500 );
 			wp_die(
-				esc_html( self::action_failure_message() ),
+				esc_html( $failure['message'] ),
 				'',
 				array(
-					'response'  => 500,
+					'response'  => absint( $failure['status'] ),
 					'back_link' => true,
 				)
 			);
@@ -270,28 +279,205 @@ class InternationalPanel {
 	 * Apply one normalized relationship action for classic or block editors.
 	 */
 	private function apply_relationship_action( int $post_id, string $action, int $group_id = 0, string $lang = '' ): bool {
+		$this->relationship_failure = null;
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			return $this->fail_relationship_action(
+				'cybermaps_translation_forbidden',
+				__( 'You can only change translation relationships for posts you can edit.', 'cybermaps' ),
+				403
+			);
+		}
 		if ( '' === $lang ) {
 			$lang = self::configured_language( \Cybermaps\Core\ConfigurationStore::settings() );
 		}
+		$lang = \Cybermaps\Core\TranslationHelper::normalize_hreflang( $lang );
 
 		if ( 'unlink' === $action ) {
-			if ( ! self::set_sync_paused( $post_id, true ) ) {
-				return false;
-			}
-			// Keep the verified pause if unlink fails; never undo another writer.
-			return $this->registry->delete_relationship( get_current_blog_id(), $post_id, 'post' );
+			return $this->unlink_relationship( $post_id );
 		}
-		if ( in_array( $action, array( 'assign', 'create' ), true ) && '' !== $lang && ( 'create' === $action || $group_id > 0 ) ) {
-			if ( $this->registry->update_relationship( $group_id, get_current_blog_id(), $post_id, $lang, 'post' ) < 1 ) {
-				return false;
-			}
-			return self::set_sync_paused( $post_id, false );
+		if ( 'assign' === $action ) {
+			return $this->assign_relationship( $post_id, $group_id, $lang );
+		}
+		if ( 'create' === $action ) {
+			$group_id = 0;
+			return $this->persist_relationship( $post_id, $group_id, $lang );
 		}
 		if ( 'resume' === $action ) {
 			return self::set_sync_paused( $post_id, false );
 		}
 
 		return false;
+	}
+
+	/** Pause synchronization before removing this post's local relationship. */
+	private function unlink_relationship( int $post_id ): bool {
+		if ( ! self::set_sync_paused( $post_id, true ) ) {
+			return false;
+		}
+		// Keep the verified pause if unlink fails; never undo another writer.
+		return $this->registry->delete_relationship( get_current_blog_id(), $post_id, 'post' );
+	}
+
+	/** Authorize and persist assignment to an existing translation group. */
+	private function assign_relationship( int $post_id, int $group_id, string $lang ): bool {
+		if ( '' === $lang || $group_id < 1 ) {
+			return false;
+		}
+		if ( ! $this->validate_new_assignment( $post_id, $group_id, $lang ) ) {
+			return false;
+		}
+		return $this->persist_relationship( $post_id, $group_id, $lang );
+	}
+
+	/** Persist a relationship and verify the resulting synchronization state. */
+	private function persist_relationship( int $post_id, int $group_id, string $lang ): bool {
+		if ( '' === $lang || $this->registry->update_relationship( $group_id, get_current_blog_id(), $post_id, $lang, 'post' ) < 1 ) {
+			return false;
+		}
+		return self::set_sync_paused( $post_id, false );
+	}
+
+	/**
+	 * Validate membership, authorization, and language uniqueness for a target group.
+	 *
+	 * @param int    $post_id Local post being assigned.
+	 * @param int    $group_id Positive target group.
+	 * @param string $lang    Normalized language for the local post.
+	 */
+	private function validate_new_assignment( int $post_id, int $group_id, string $lang ): bool {
+		$members = $this->registry->get_group_members_fresh( $group_id, 'post' );
+		if ( array() === $members ) {
+			return $this->fail_relationship_action(
+				'cybermaps_translation_group_missing',
+				sprintf(
+					/* translators: %d: translation group ID. */
+					__( 'Translation group %d does not exist. Create a group on the original post first, then enter its displayed ID.', 'cybermaps' ),
+					$group_id
+				),
+				404
+			);
+		}
+		if ( $this->has_own_group_membership( $members, $post_id ) ) {
+			return true;
+		}
+		if ( ! $this->can_edit_group_members( $members ) ) {
+			return $this->fail_relationship_action(
+				'cybermaps_translation_group_forbidden',
+				sprintf(
+					/* translators: %d: translation group ID. */
+					__( 'You cannot join translation group %d because you cannot edit every post already in that group. Ask a network administrator or an authorized editor to make this assignment.', 'cybermaps' ),
+					$group_id
+				),
+				403
+			);
+		}
+		if ( $this->group_has_language( $members, $lang ) ) {
+			return $this->fail_relationship_action(
+				'cybermaps_translation_duplicate_language',
+				sprintf(
+					/* translators: 1: translation group ID, 2: normalized language tag. */
+					__( 'Translation group %1$d already contains a %2$s translation. Choose a different group or update the existing translation.', 'cybermaps' ),
+					$group_id,
+					$lang
+				),
+				400
+			);
+		}
+
+		return true;
+	}
+
+	/**
+	 * Determine whether the target group already contains this local post.
+	 *
+	 * @param array<int,array{blog_id:int,object_id:int,language_code:string}> $members Group members.
+	 */
+	private function has_own_group_membership( array $members, int $post_id ): bool {
+		$current_blog_id = get_current_blog_id();
+		foreach ( $members as $member ) {
+			if ( $current_blog_id === $member['blog_id'] && $post_id === $member['object_id'] ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Check whether the current user can edit every member of the group they are joining.
+	 *
+	 * @param array<int,array{blog_id:int,object_id:int,language_code:string}> $members Group members.
+	 */
+	private function can_edit_group_members( array $members ): bool {
+		if ( current_user_can( 'manage_network' ) ) {
+			return true;
+		}
+
+		foreach ( $members as $member ) {
+			if ( ! $this->can_edit_group_member( $member['blog_id'], $member['object_id'] ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/** Check edit permission for one member in its own site context. */
+	private function can_edit_group_member( int $blog_id, int $object_id ): bool {
+		if ( get_current_blog_id() === $blog_id ) {
+			return (bool) current_user_can( 'edit_post', $object_id );
+		}
+		if ( ! is_multisite() ) {
+			return false;
+		}
+		if ( function_exists( 'current_user_can_for_site' ) ) {
+			return (bool) current_user_can_for_site( $blog_id, 'edit_post', $object_id );
+		}
+		if ( ! switch_to_blog( $blog_id ) ) {
+			return false;
+		}
+
+		try {
+			return (bool) current_user_can( 'edit_post', $object_id );
+		} finally {
+			restore_current_blog();
+		}
+	}
+
+	/**
+	 * Determine whether a normalized language is already occupied in a group.
+	 *
+	 * @param array<int,array{blog_id:int,object_id:int,language_code:string}> $members Group members.
+	 */
+	private function group_has_language( array $members, string $lang ): bool {
+		foreach ( $members as $member ) {
+			if ( $lang === $member['language_code'] ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Record a specific actionable failure and report action failure. */
+	private function fail_relationship_action( string $code, string $message, int $status ): bool {
+		$this->relationship_failure = array(
+			'code'    => $code,
+			'message' => $message,
+			'status'  => $status,
+		);
+		return false;
+	}
+
+	/**
+	 * Return the recorded failure or the persistence failure used by partial writes.
+	 *
+	 * @return array{code:string,message:string,status:int}
+	 */
+	private function relationship_failure( int $default_status ): array {
+		return $this->relationship_failure ?? array(
+			'code'    => 'cybermaps_translation_invalid',
+			'message' => self::action_failure_message(),
+			'status'  => $default_status,
+		);
 	}
 
 	/** Verify the requested metadata state, including legitimate no-change writes. */

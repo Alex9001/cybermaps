@@ -71,6 +71,7 @@ class Settings {
 
 		add_action( 'wp_ajax_cybermaps_preview_config', array( SettingsAjax::class, 'ajax_preview_config' ) );
 		add_action( 'wp_ajax_cybermaps_import_config', array( SettingsAjax::class, 'ajax_import_config' ) );
+		add_action( 'wp_ajax_cybermaps_rotate_api_secret', array( SettingsAjax::class, 'ajax_rotate_api_secret' ) );
 		add_action( 'admin_post_cybermaps_export_config', array( SettingsAjax::class, 'handle_export_config' ) );
 		add_action( 'admin_post_cybermaps_verify_indexnow_key', array( $this, 'handle_verify_indexnow_key' ) );
 		add_action( 'admin_post_cybermaps_resolve_static_intent', array( $this, 'handle_resolve_static_intent' ) );
@@ -169,8 +170,8 @@ class Settings {
 		if ( '1' === ( $old_settings['show_sitemap_attribution'] ?? '0' ) && '1' !== ( $new_settings['show_sitemap_attribution'] ?? '0' ) ) {
 			self::purge_credited_xml( $bridge );
 		}
-		\Cybermaps\Core\CacheManager::clear_family( 'sitemap' );
-		\Cybermaps\Core\CacheManager::clear_family( 'discovery' );
+		\Cybermaps\Core\CacheManager::clear_family( 'sitemap', true );
+		\Cybermaps\Core\CacheManager::clear_family( 'discovery', true, true );
 		\Cybermaps\Core\CacheManager::clear_family( 'admin' );
 		( new \Cybermaps\Sitemap\Orchestrator() )->invalidate_occupancy();
 		self::reconcile_static_delivery( $bridge, $old_mode, $new_mode, $old_hub, $new_hub );
@@ -343,9 +344,9 @@ class Settings {
 			return;
 		}
 
-		\Cybermaps\Core\CacheManager::clear_family( 'sitemap' );
-		\Cybermaps\Core\CacheManager::clear_family( 'discovery' );
-		\Cybermaps\Core\CacheManager::clear_family( 'chunks' );
+		\Cybermaps\Core\CacheManager::clear_family( 'sitemap', true );
+		\Cybermaps\Core\CacheManager::clear_family( 'discovery', true );
+		\Cybermaps\Core\CacheManager::clear_family( 'chunks', true );
 
 		( new \Cybermaps\Sitemap\Orchestrator() )->invalidate_occupancy();
 
@@ -389,7 +390,7 @@ class Settings {
 			return;
 		}
 
-		\Cybermaps\Core\CacheManager::clear_family( 'discovery' );
+		\Cybermaps\Core\CacheManager::clear_family( 'discovery', true, true );
 
 		if ( ! in_array( \Cybermaps\Discovery\StaticBridge::get_mode(), array( 'well_known', 'all' ), true ) ) {
 			return;

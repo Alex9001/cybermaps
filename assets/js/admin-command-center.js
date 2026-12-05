@@ -806,6 +806,58 @@ const ConfirmationController = () => {
 };
 
 /**
+ * Wire the server-rendered API-secret rotation control.
+ */
+const initApiSecretRotation = () => {
+    const button = document.getElementById( 'cybermaps-rotate-api-secret' );
+    if ( ! button ) return;
+
+    const input = document.getElementById( 'api_secret' );
+    const output = document.getElementById( 'cybermaps-rotated-api-secret' );
+    const status = document.getElementById( 'cybermaps-rotate-api-secret-status' );
+    const secretField = document.getElementById( 'cybermaps-rotated-api-secret-value' );
+    const state = document.getElementById( 'cybermaps-api-secret-state' );
+    const warning = document.getElementById( 'cybermaps-api-secret-warning' );
+    if ( ! input || ! output || ! status || ! secretField || ! state ) return;
+
+    button.addEventListener( 'click', async () => {
+        if ( ! window.confirm( button.dataset.confirm ) ) return;
+
+        const pendingValue = input.value;
+        button.disabled = true;
+        button.setAttribute( 'aria-busy', 'true' );
+        status.textContent = __( 'Rotating the API secret…', 'cybermaps' );
+        output.hidden = true;
+        secretField.value = '';
+
+        try {
+            const response = await postAdminAjax( {
+                action: button.dataset.action,
+                nonce: button.dataset.nonce,
+            } );
+            const secret = response?.data?.secret;
+            if ( ! response?.success || typeof secret !== 'string' || secret.length !== 32 ) {
+                throw new Error( response?.data?.message || __( 'The server did not return a usable replacement secret.', 'cybermaps' ) );
+            }
+
+            if ( input.value === pendingValue ) input.value = '';
+            state.textContent = state.dataset.configured;
+            if ( warning ) warning.hidden = true;
+            secretField.value = secret;
+            output.hidden = false;
+            status.textContent = response.data.message;
+            secretField.focus();
+            secretField.select();
+        } catch ( error ) {
+            status.textContent = error?.data?.message || error?.message || __( 'Could not rotate the API secret.', 'cybermaps' );
+        } finally {
+            button.disabled = false;
+            button.removeAttribute( 'aria-busy' );
+        }
+    } );
+};
+
+/**
  * Initialization
  */
 document.addEventListener( 'DOMContentLoaded', () => {
@@ -813,6 +865,7 @@ document.addEventListener( 'DOMContentLoaded', () => {
     // tab contains the corresponding root.
     mount( document.getElementById( 'cybermaps-nuclear-purge-root' ), el( NuclearPurge ) );
     mount( document.getElementById( 'cybermaps-exchange-root' ), el( ExchangeHub ) );
+    initApiSecretRotation();
 	const confirmationRoot = document.createElement( 'div' );
 	confirmationRoot.id = 'cybermaps-confirmation-root';
 	document.body.appendChild( confirmationRoot );

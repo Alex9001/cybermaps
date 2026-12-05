@@ -309,13 +309,21 @@ final class CacheManager {
 	}
 
 	/**
-	 * Invalidate one family once in the request and notify edge adapters.
+	 * Invalidate a cache family and notify edge adapters when its generation advances.
+	 *
+	 * Privacy and policy callers use $force_generation because every committed
+	 * mutation must advance the durable correctness epoch even when an earlier
+	 * mutation already advanced this family during the same request.
+	 *
+	 * @param string $family                    Cache family.
+	 * @param bool   $force_generation          Advance even after a same-request invalidation.
+	 * @param bool   $expects_well_known_static The caller schedules a well-known static reconciliation.
 	 */
-	public static function clear_family( string $family ): int {
+	public static function clear_family( string $family, bool $force_generation = false, bool $expects_well_known_static = false ): int {
 		$family      = self::normalize_family( $family );
 		$runtime_key = self::runtime_family_key( $family );
 		$generation  = null;
-		if ( ! isset( self::$invalidated[ $runtime_key ] ) ) {
+		if ( $force_generation || ! isset( self::$invalidated[ $runtime_key ] ) ) {
 			$next_generation = AtomicOptionSequence::increment( self::generation_option( $family ) );
 			if ( $next_generation < 1 ) {
 				self::$failed_invalidations[ $runtime_key ] = true;
@@ -351,7 +359,7 @@ final class CacheManager {
 
 		if ( null !== $generation ) {
 			/** Fires after a site-local cache family generation advances. */
-			\do_action( 'cybermaps_cache_family_invalidated', $family, $generation );
+			\do_action( 'cybermaps_cache_family_invalidated', $family, $generation, $expects_well_known_static );
 		}
 		return $count;
 	}

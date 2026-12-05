@@ -3,8 +3,10 @@ const MAX_BODY_BYTES = 2048;
 const AUTHORIZATION_ENDPOINT = 'https://dash.cloudflare.com/oauth2/auth';
 const EXPECTED_SCOPES = [ 'cache-settings.write', 'zone-transform-rules.write', 'zone.read' ];
 const POLL_DELAYS_SECONDS = [ 2, 3, 5, 8, 10 ];
-const DEFAULT_DAILY_TRANSACTION_LIMIT = 1500;
+const DEFAULT_ACTIVE_TRANSACTION_LIMIT = 1500;
 const DEFAULT_MAX_TRANSACTION_POLLS = 48;
+const ACTIVE_LEASES_NAME = '__active_leases__';
+const RELEASE_LEASE_HEADER = 'X-Relay-Release-Lease';
 
 export const securityHeaders = ( contentType, nonce = '' ) => {
 	const script = nonce ? "script-src 'nonce-" + nonce + "'" : "script-src 'none'";
@@ -110,7 +112,7 @@ const configuration = ( env ) => {
 		scopes,
 		redirectUri,
 		rateLimitSecret,
-		dailyTransactionLimit: positiveInteger( env.DAILY_TRANSACTION_LIMIT, DEFAULT_DAILY_TRANSACTION_LIMIT, 10000 ),
+		activeTransactionLimit: positiveInteger( env.ACTIVE_TRANSACTION_LIMIT || env.DAILY_TRANSACTION_LIMIT, DEFAULT_ACTIVE_TRANSACTION_LIMIT, 10000 ),
 		maxTransactionPolls: positiveInteger( env.MAX_TRANSACTION_POLLS, DEFAULT_MAX_TRANSACTION_POLLS, 100 ),
 	};
 };
@@ -155,17 +157,28 @@ const applyRateLimit = async ( binding, key, retryAfter, reason ) => {
 	return limitedResponse( retryAfter, reason );
 };
 
-const reserveDailyBudget = async ( env, limit ) => {
-	const now = Date.now();
-	const day = new Date( now ).toISOString().slice( 0, 10 );
-	return transactionStub( env, '__budget__:' + day ).fetch( 'https://transaction.internal/reserve', {
+const releaseLease = async ( env, transactionId ) => {
+	await transactionStub( env, ACTIVE_LEASES_NAME ).fetch( 'https://transaction.internal/release', {
 		method: 'POST',
-		body: JSON.stringify( {
-			limit,
-			resetAt: now + secondsUntilUtcReset( now ) * 1000,
-		} ),
+		body: JSON.stringify( { transactionId } ),
 	} );
 };
+
+const scheduleRelease = ( env, transactionId, ctx ) => {
+	const promise = releaseLease( env, transactionId ).catch( () => {
+		console.warn( JSON.stringify( { event: 'active_lease_release_failed' } ) );
+	} );
+	if ( ctx && typeof ctx.waitUntil === 'function' ) ctx.waitUntil( promise );
+	return promise;
+};
+
+const reserveActiveLease = ( env, transactionId, expiresAt, limit ) => transactionStub( env, ACTIVE_LEASES_NAME ).fetch(
+	'https://transaction.internal/reserve-lease',
+	{
+		method: 'POST',
+		body: JSON.stringify( { transactionId, expiresAt, limit } ),
+	}
+);
 
 const createTransaction = async ( request, env ) => {
 	const config = configuration( env );
@@ -183,25 +196,54 @@ const createTransaction = async ( request, env ) => {
 		return json( { error: error.message === 'request_too_large' ? error.message : 'invalid_request' }, 400 );
 	}
 	if ( ! validateCreateBody( body ) ) return json( { error: 'invalid_transaction_request' }, 400 );
-	const budget = await reserveDailyBudget( env, config.dailyTransactionLimit );
-	if ( ! budget.ok ) {
-		const retryAfter = Number( budget.headers.get( 'Retry-After' ) || secondsUntilUtcReset() );
-		return limitedResponse( retryAfter, 'daily_transaction_budget' );
-	}
 	const transactionId = crypto.randomUUID();
 	const state = transactionId + '.' + randomToken();
 	const consumeSecret = randomToken();
 	const expiresAt = Date.now() + TRANSACTION_TTL_MS;
-	const response = await transactionStub( env, transactionId ).fetch( 'https://transaction.internal/create', {
-		method: 'POST',
-		body: JSON.stringify( {
-			state,
-			secretHash: await digest( consumeSecret ),
-			expiresAt,
-			maxPolls: config.maxTransactionPolls,
-		} ),
-	} );
-	if ( ! response.ok ) return json( { error: 'transaction_creation_failed' }, 502 );
+	let lease;
+	try {
+		lease = await reserveActiveLease( env, transactionId, expiresAt, config.activeTransactionLimit );
+	} catch {
+		await scheduleRelease( env, transactionId );
+		return json( { error: 'transaction_creation_failed' }, 502 );
+	}
+	if ( ! lease.ok ) {
+		if ( lease.status === 429 ) {
+			let retryAfter = Number( lease.headers.get( 'Retry-After' ) || 0 );
+			if ( ! Number.isFinite( retryAfter ) || retryAfter < 1 ) {
+				let payload = null;
+				try {
+					payload = await lease.json();
+				} catch {
+					payload = null;
+				}
+				retryAfter = Number( payload && payload.retry_after );
+			}
+			retryAfter = Number.isFinite( retryAfter ) && retryAfter >= 1 ? Math.ceil( retryAfter ) : 1;
+			return limitedResponse( retryAfter, 'active_transaction_capacity' );
+		}
+		await scheduleRelease( env, transactionId );
+		return json( { error: 'transaction_creation_failed' }, 502 );
+	}
+	let response;
+	try {
+		response = await transactionStub( env, transactionId ).fetch( 'https://transaction.internal/create', {
+			method: 'POST',
+			body: JSON.stringify( {
+				state,
+				secretHash: await digest( consumeSecret ),
+				expiresAt,
+				maxPolls: config.maxTransactionPolls,
+			} ),
+		} );
+	} catch {
+		await scheduleRelease( env, transactionId );
+		return json( { error: 'transaction_creation_failed' }, 502 );
+	}
+	if ( ! response.ok ) {
+		await scheduleRelease( env, transactionId );
+		return json( { error: 'transaction_creation_failed' }, 502 );
+	}
 	return json( {
 		transaction_id: transactionId,
 		consume_secret: consumeSecret,
@@ -213,7 +255,7 @@ const createTransaction = async ( request, env ) => {
 	}, 201 );
 };
 
-const consumeTransaction = async ( request, env, transactionId ) => {
+const consumeTransaction = async ( request, env, transactionId, ctx ) => {
 	try {
 		const body = await readJson( request );
 		if ( ! body || typeof body !== 'object' || Array.isArray( body ) || Object.keys( body ).length !== 1 || body.protocol_version !== 1 ) {
@@ -232,10 +274,14 @@ const consumeTransaction = async ( request, env, transactionId ) => {
 		method: 'POST',
 		headers: { Authorization: authorization },
 	} );
+	const payload = await response.text();
+	if ( response.headers.get( RELEASE_LEASE_HEADER ) === '1' ) {
+		scheduleRelease( env, transactionId, ctx );
+	}
 	const headers = securityHeaders( 'application/json; charset=utf-8' );
 	const retryAfter = response.headers.get( 'Retry-After' );
 	if ( retryAfter ) headers['Retry-After'] = retryAfter;
-	return new Response( response.body, { status: response.status, headers } );
+	return new Response( payload, { status: response.status, headers } );
 };
 
 const completionPage = ( completed ) => {
@@ -248,7 +294,7 @@ const completionPage = ( completed ) => {
 	return new Response( html, { status: completed ? 200 : 400, headers: securityHeaders( 'text/html; charset=utf-8', nonce ) } );
 };
 
-const callback = async ( request, env ) => {
+const callback = async ( request, env, ctx ) => {
 	const url = new URL( request.url );
 	const state = url.searchParams.get( 'state' ) || '';
 	const transactionId = transactionIdFromState( state );
@@ -261,6 +307,13 @@ const callback = async ( request, env ) => {
 			error: ( url.searchParams.get( 'error' ) || '' ).slice( 0, 128 ),
 		} ),
 	} );
+	let outcome = null;
+	try {
+		outcome = await response.json();
+	} catch {
+		outcome = null;
+	}
+	if ( response.ok && outcome && outcome.status === 'denied' ) scheduleRelease( env, transactionId, ctx );
 	return completionPage( response.ok );
 };
 
@@ -275,7 +328,8 @@ export class OAuthTransaction {
 
 	async route( request ) {
 		const path = new URL( request.url ).pathname;
-		if ( path === '/reserve' && request.method === 'POST' ) return this.reserve( request );
+		if ( ( path === '/reserve-lease' || path === '/reserve' ) && request.method === 'POST' ) return this.reserveLease( request );
+		if ( path === '/release' && request.method === 'POST' ) return this.release( request );
 		if ( path === '/create' && request.method === 'POST' ) return this.create( request );
 		if ( path === '/callback' && request.method === 'POST' ) return this.callback( request );
 		if ( path === '/consume' && request.method === 'POST' ) return this.consume( request );
@@ -290,22 +344,80 @@ export class OAuthTransaction {
 		return json( { status: 'created' }, 201 );
 	}
 
-	async reserve( request ) {
-		const value = await request.json();
-		const limit = positiveInteger( value.limit, DEFAULT_DAILY_TRANSACTION_LIMIT, 10000 );
-		const resetAt = Number( value.resetAt || 0 );
-		const budget = await this.state.storage.get( 'budget' ) || { count: 0, alerted: false };
-		if ( budget.count >= limit ) {
-			return limitedResponse( secondsUntilUtcReset(), 'daily_transaction_budget' );
+	async getLeases() {
+		const stored = await this.state.storage.get( 'leases' );
+		if ( ! stored || typeof stored !== 'object' || Array.isArray( stored ) ) return {};
+		const leases = {};
+		for ( const [ transactionId, expiresAt ] of Object.entries( stored ) ) {
+			if ( typeof transactionId === 'string' && Number.isFinite( expiresAt ) ) leases[transactionId] = expiresAt;
 		}
-		budget.count++;
-		if ( ! budget.alerted && budget.count >= Math.ceil( limit * 0.8 ) ) {
-			budget.alerted = true;
-			console.warn( JSON.stringify( { event: 'daily_budget_threshold', count: budget.count, limit } ) );
+		return leases;
+	}
+
+	pruneLeases( leases, now = Date.now() ) {
+		for ( const [ transactionId, expiresAt ] of Object.entries( leases ) ) {
+			if ( expiresAt <= now ) delete leases[transactionId];
 		}
-		await this.state.storage.put( 'budget', budget );
-		if ( Number.isFinite( resetAt ) && resetAt > Date.now() ) await this.state.storage.setAlarm( resetAt );
-		return json( { status: 'reserved', count: budget.count, limit } );
+		return leases;
+	}
+
+	earliestLeaseExpiry( leases ) {
+		const expiries = Object.values( leases );
+		return expiries.length ? Math.min( ...expiries ) : 0;
+	}
+
+	async writeLeases( leases ) {
+		await this.state.storage.put( 'leases', leases );
+		const earliest = this.earliestLeaseExpiry( leases );
+		if ( earliest > 0 ) await this.state.storage.setAlarm( earliest );
+		else if ( typeof this.state.storage.deleteAlarm === 'function' ) await this.state.storage.deleteAlarm();
+	}
+
+	async reserveLease( request ) {
+		let value;
+		try {
+			value = await request.json();
+		} catch {
+			return json( { error: 'invalid_lease_request' }, 400 );
+		}
+		const transactionId = value && typeof value.transactionId === 'string' ? value.transactionId : '';
+		const expiresAt = Number( value && value.expiresAt );
+		const limit = positiveInteger( value && value.limit, DEFAULT_ACTIVE_TRANSACTION_LIMIT, 10000 );
+		if ( ! /^[a-f0-9-]{36}$/i.test( transactionId ) || ! Number.isFinite( expiresAt ) || expiresAt <= 0 ) {
+			return json( { error: 'invalid_lease_request' }, 400 );
+		}
+		const now = Date.now();
+		const leases = this.pruneLeases( await this.getLeases(), now );
+		const alreadyReserved = Object.prototype.hasOwnProperty.call( leases, transactionId );
+		if ( ! alreadyReserved && Object.keys( leases ).length >= limit ) {
+			await this.writeLeases( leases );
+			const earliest = this.earliestLeaseExpiry( leases );
+			const retryAfter = Math.max( 1, Math.ceil( ( earliest - now ) / 1000 ) );
+			console.warn( JSON.stringify( { event: 'rate_limited', reason: 'active_transaction_capacity' } ) );
+			return limitedResponse( retryAfter, 'active_transaction_capacity' );
+		}
+		leases[transactionId] = expiresAt;
+		await this.writeLeases( leases );
+		return json( { status: 'reserved', active: Object.keys( leases ).length, limit } );
+	}
+
+	async release( request ) {
+		let value;
+		try {
+			value = await request.json();
+		} catch {
+			return json( { error: 'invalid_lease_request' }, 400 );
+		}
+		const transactionId = value && typeof value.transactionId === 'string' ? value.transactionId : '';
+		if ( ! /^[a-f0-9-]{36}$/i.test( transactionId ) ) return json( { error: 'invalid_lease_request' }, 400 );
+		const storedLeases = await this.getLeases();
+		const leaseCount = Object.keys( storedLeases ).length;
+		const leases = this.pruneLeases( storedLeases );
+		const pruned = Object.keys( leases ).length !== leaseCount;
+		const released = Object.prototype.hasOwnProperty.call( leases, transactionId );
+		delete leases[transactionId];
+		if ( pruned || released ) await this.writeLeases( leases );
+		return json( { status: 'released', released } );
 	}
 
 	async callback( request ) {
@@ -331,7 +443,7 @@ export class OAuthTransaction {
 		if ( current.status === 'pending' ) {
 			if ( current.pollCount >= current.maxPolls ) {
 				await this.state.storage.deleteAll();
-				return json( { status: 'expired' } );
+				return json( { status: 'expired' }, 200, { [RELEASE_LEASE_HEADER]: '1' } );
 			}
 			const remaining = Math.ceil( ( current.nextPollAt - Date.now() ) / 1000 );
 			if ( remaining > 0 ) return json( { status: 'pending', retry_after: remaining }, 200, { 'Retry-After': String( remaining ) } );
@@ -345,22 +457,30 @@ export class OAuthTransaction {
 			? { status: 'authorized', state: current.state, code: current.code }
 			: { status: 'denied', state: current.state };
 		await this.state.storage.deleteAll();
-		return json( result );
+		return json( result, 200, { [RELEASE_LEASE_HEADER]: '1' } );
 	}
 
 	async alarm() {
-		await this.state.storage.deleteAll();
+		const transaction = await this.state.storage.get( 'transaction' );
+		const legacyBudget = await this.state.storage.get( 'budget' );
+		if ( transaction || legacyBudget ) {
+			await this.state.storage.deleteAll();
+			return;
+		}
+		if ( await this.state.storage.get( 'leases' ) === undefined ) return;
+		const leases = this.pruneLeases( await this.getLeases() );
+		await this.writeLeases( leases );
 	}
 }
 
 export default {
-	async fetch( request, env ) {
+	async fetch( request, env, ctx ) {
 		const url = new URL( request.url );
 		if ( request.method === 'GET' && url.pathname === '/health' ) {
 			return json( {
 				status: configuration( env ) ? 'ok' : 'degraded',
 				protocol_version: 1,
-				controls: configuration( env ) ? [ 'adaptive_polling', 'daily_budget', 'per_ip_rate_limit', 'per_transaction_poll_limit', 'relay_burst_limit' ] : [],
+				controls: configuration( env ) ? [ 'adaptive_polling', 'active_transaction_capacity', 'per_ip_rate_limit', 'per_transaction_poll_limit', 'relay_burst_limit' ] : [],
 			} );
 		}
 		const statefulRequest = request.method === 'POST'
@@ -377,8 +497,8 @@ export default {
 		}
 		if ( request.method === 'POST' && url.pathname === '/v1/cloudflare/transactions' ) return createTransaction( request, env );
 		const consume = url.pathname.match( /^\/v1\/cloudflare\/transactions\/([a-f0-9-]{36})\/consume$/i );
-		if ( request.method === 'POST' && consume ) return consumeTransaction( request, env, consume[1] );
-		if ( request.method === 'GET' && url.pathname === '/cloudflare/callback' ) return callback( request, env );
+		if ( request.method === 'POST' && consume ) return consumeTransaction( request, env, consume[1], ctx );
+		if ( request.method === 'GET' && url.pathname === '/cloudflare/callback' ) return callback( request, env, ctx );
 		return json( { error: 'not_found' }, 404 );
 	},
 };

@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace Cybermaps\Tests\Admin;
 
+use Cybermaps\Admin\Settings\Fields\FieldRenderer;
 use Cybermaps\Admin\Settings\Sanitizers\RobotsManagerSanitizer;
+use Cybermaps\Admin\Settings\Sanitizers\SettingsAdvancedNormalizer;
 use Cybermaps\Admin\Settings\Sanitizers\SettingsSanitizer;
 use Cybermaps\Admin\Settings\Tabs\Discovery\DiscoveryFields;
 use Cybermaps\Discovery\PublicationConstraints;
@@ -640,6 +642,124 @@ class SettingsSanitizerTest extends TestCase {
         $this->assertSame( '0', $cleared['cdn_enabled'] );
         $this->assertSame( 'Keep Agency', $cleared['agency_name'] );
         $this->assertSame( 'keep-secret', $cleared['api_secret'] );
+    }
+
+    public function test_api_secret_strength_helper_enforces_shape_entropy_and_trivial_pattern_floor(): void {
+        $this->assertTrue( SettingsAdvancedNormalizer::is_strong_api_secret( 'K9$mZ2#vQ8!xR4@pL7&sN1^wT3' ) );
+        $this->assertTrue( SettingsAdvancedNormalizer::is_strong_api_secret( 'vR8!xQ2@mK9#pL7&sN1^wT3$' ) );
+
+        foreach (
+            array(
+                'x',
+                'K9$mZ2#vQ8!xR4@pL7',
+                str_repeat( 'a', 32 ),
+                str_repeat( ' ', 24 ),
+                '123456789012345678901234',
+                'abcdefghijklmnopqrstuvwx',
+                'aBcDeFgHiJkLmNoPqRsTuVwX',
+                '456789:;<=>?@ABCDEFGHIJK',
+                'abcdefghijklmnopqrstuvwxYZ!',
+                '1234567890abcdefghijklmn',
+                'abcdefghabcdefghabcdefgh',
+                'K9$mZ2#vQ8!xR4@pL7&sN1^wT3 ',
+                "K9\$mZ2#vQ8!xR4@pL7&sN1^wT3\t",
+                "K9\$mZ2#vQ8!xR4@pL7&sN1^wT3\n",
+                'K9$mZ2#vQ8!xR4@pL7&sN1^wT3é',
+                str_repeat( 'Ab1!', 33 ),
+            ) as $weak_secret
+        ) {
+            $this->assertFalse( SettingsAdvancedNormalizer::is_strong_api_secret( $weak_secret ) );
+        }
+    }
+
+    public function test_api_secret_strength_rejects_embedded_repetitions(): void {
+        $repeated_block = str_repeat( 'R8k!zW2@', 3 );
+
+        $this->assertFalse( SettingsAdvancedNormalizer::is_strong_api_secret( $repeated_block . '!' ) );
+        $this->assertFalse( SettingsAdvancedNormalizer::is_strong_api_secret( 'pL7&' . $repeated_block . 'Q2#' ) );
+        $this->assertFalse( SettingsAdvancedNormalizer::is_strong_api_secret( 'K9$mZ2#vQ8!xxxxR4@pL7&sN1^wT3' ) );
+    }
+
+    public function test_generated_api_secret_is_32_characters_and_passes_the_strength_floor(): void {
+        $secret = SettingsAdvancedNormalizer::generate_api_secret();
+
+        $this->assertSame( 32, strlen( $secret ) );
+        $this->assertTrue( SettingsAdvancedNormalizer::is_strong_api_secret( $secret ) );
+    }
+
+    public function test_weak_new_api_secret_values_are_rejected_and_existing_secret_is_preserved_byte_for_byte(): void {
+        global $cybermaps_mock_options;
+        $legacy_secret = "legacy secret\twith bytes";
+        $cybermaps_mock_options['cybermaps_settings'] = array(
+            'api_secret' => $legacy_secret,
+        );
+        $_POST['cybermaps_active_tab'] = 'advanced';
+
+        $cases = array(
+            'single character' => array( 'x', true ),
+            'short secret'     => array( 'A1b2C3d4E5f6G7h8I9', true ),
+            'repeated char'    => array( str_repeat( 'a', 32 ), true ),
+            'whitespace only'  => array( str_repeat( ' ', 24 ), false ),
+            'trailing newline' => array( "K9\$mZ2#vQ8!xR4@pL7&sN1^wT3\n", true ),
+            'oversized'        => array( str_repeat( 'Ab1!', 33 ), true ),
+            'array value'      => array( array( 'not-a-secret' ), true ),
+            'null value'       => array( null, true ),
+        );
+        foreach ( $cases as $label => list( $submitted, $expects_error ) ) {
+            $GLOBALS['cybermaps_mock_settings_errors'] = array();
+            $result = SettingsSanitizer::sanitize( array( 'api_secret' => $submitted ) );
+
+            $this->assertSame( $legacy_secret, $result['api_secret'], $label . ' must not replace the stored secret.' );
+            if ( $expects_error ) {
+                $this->assertSame( 'cybermaps_weak_api_secret', $GLOBALS['cybermaps_mock_settings_errors'][0]['code'] ?? '' );
+            } else {
+                $this->assertSame( array(), $GLOBALS['cybermaps_mock_settings_errors'], $label . ' is a blank no-op rather than a replacement attempt.' );
+            }
+        }
+    }
+
+    public function test_strong_new_api_secret_is_accepted_and_identical_legacy_secret_is_a_no_op(): void {
+        global $cybermaps_mock_options;
+        $legacy_secret = 'legacy-short';
+        $cybermaps_mock_options['cybermaps_settings'] = array(
+            'api_secret' => $legacy_secret,
+        );
+        $_POST['cybermaps_active_tab'] = 'advanced';
+
+        $unchanged = SettingsSanitizer::sanitize( array( 'api_secret' => $legacy_secret ) );
+        $this->assertSame( $legacy_secret, $unchanged['api_secret'] );
+        $this->assertSame( array(), $GLOBALS['cybermaps_mock_settings_errors'] );
+
+        $strong_secret = 'K9$mZ2#vQ8!xR4@pL7&sN1^wT3%f6+Y?';
+        $this->assertSame( 32, strlen( $strong_secret ) );
+        $accepted      = SettingsSanitizer::sanitize( array( 'api_secret' => $strong_secret ) );
+        $this->assertSame( $strong_secret, $accepted['api_secret'] );
+        $this->assertSame( array(), $GLOBALS['cybermaps_mock_settings_errors'] );
+    }
+
+    public function test_api_secret_field_redacts_stored_value_and_warns_for_legacy_weak_secret(): void {
+        global $cybermaps_mock_options;
+        $legacy_secret = 'legacy-secret';
+        $cybermaps_mock_options['cybermaps_settings'] = array(
+            'api_secret' => $legacy_secret,
+        );
+
+        ob_start();
+        FieldRenderer::render_api_secret_field();
+        $html = (string) ob_get_clean();
+
+        $this->assertStringContainsString( '<input type="password" id="api_secret" name="cybermaps_settings[api_secret]" value=""', $html );
+        $this->assertStringNotContainsString( $legacy_secret, $html );
+        $this->assertStringContainsString( 'Leave blank to keep the current secret, or enter a new secret (24+ characters)', $html );
+        $this->assertStringContainsString( 'Configured (value hidden).', $html );
+        $this->assertStringContainsString( 'does not meet the current strength requirements', $html );
+        $this->assertStringContainsString( 'id="cybermaps-rotate-api-secret"', $html );
+        $this->assertStringContainsString( 'data-action="cybermaps_rotate_api_secret"', $html );
+        $this->assertStringContainsString( 'data-nonce="', $html );
+        $this->assertStringContainsString( 'data-confirm="', $html );
+        $this->assertStringContainsString( 'aria-controls="cybermaps-rotated-api-secret"', $html );
+        $this->assertStringContainsString( '<label for="cybermaps-rotated-api-secret-value">', $html );
+        $this->assertStringContainsString( 'id="cybermaps-rotated-api-secret-value"', $html );
     }
 
     public function test_blank_api_secret_does_not_erase_existing_secret(): void {

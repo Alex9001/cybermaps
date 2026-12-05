@@ -669,8 +669,9 @@ class SitemapStatus {
 		return array(
 			'url'  => add_query_arg( 'cybermaps_php_path_probe', $challenge, $index_url ),
 			'args' => array(
-				'timeout' => 5,
-				'headers' => array(
+				'timeout'             => 5,
+				'limit_response_size' => 1024,
+				'headers'             => array(
 					'Cache-Control'                    => 'no-cache, no-store',
 					'Pragma'                           => 'no-cache',
 					'X-Cybermaps-Diagnostic-Challenge' => $challenge,

@@ -2,40 +2,40 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: CYBERMAPS: XML Sitemaps & llms.txt 8.1.2\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/cybermaps\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-22T02:37:11+00:00\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
+"POT-Creation-Date: 2026-12-05T09:19:26+00:00\n"
+"Project-Id-Version: CYBERMAPS: XML Sitemaps & llms.txt 8.1.3\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/cybermaps\n"
 "X-Domain: cybermaps\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: cybermaps.php
+#: cybermaps.php:3
 msgid "CYBERMAPS: XML Sitemaps & llms.txt"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: cybermaps.php
+#: cybermaps.php:4
 msgid "https://cybermaps.dev"
 msgstr ""
 
 #. Description of the plugin
-#: cybermaps.php
+#: cybermaps.php:5
 msgid "XML sitemaps, literal Markdown and llms.txt publishing, diagnostics, analytics, and reports for WordPress."
 msgstr ""
 
 #. Author of the plugin
-#: cybermaps.php
+#: cybermaps.php:9
 msgid "Aleksandr Oreshkin"
 msgstr ""
 
 #. Author URI of the plugin
-#: cybermaps.php
+#: cybermaps.php:10
 msgid "https://profiles.wordpress.org/oreshkin/"
 msgstr ""
 
@@ -56,7 +56,7 @@ msgid "AI Discovery Status"
 msgstr ""
 
 #: src/Admin/AIDiscoveryStatus.php:62
-#: src/Admin/Settings.php:460
+#: src/Admin/Settings.php:461
 #: src/Admin/SitemapStatus.php:62
 #: src/Admin/SitemapStatus.php:628
 #: src/Admin/SystemStatus.php:80
@@ -133,7 +133,8 @@ msgstr ""
 
 #: src/Admin/AIDiscoveryStatus.php:252
 #: src/Admin/DiscoveryStatus.php:331
-#: src/Core/RestAPI.php:213
+#: src/Core/RestAPI.php:222
+#: src/Core/RestAPI.php:379
 #: src/Discovery/Search.php:45
 msgid "AI Publication Hub is disabled."
 msgstr ""
@@ -164,6 +165,7 @@ msgstr ""
 msgid "%d paths intended static"
 msgstr ""
 
+#. translators: %d: number of paths intended for static publication.
 #. translators: %s: latest static reconciliation status.
 #: src/Admin/AIDiscoveryStatus.php:267
 #: src/Admin/SitemapStatus.php:108
@@ -365,8 +367,8 @@ msgstr ""
 #: src/Admin/SystemStatus.php:258
 #: src/Admin/SystemStatusCollector.php:135
 #: src/Admin/SystemStatusCollector.php:238
-#: src/Admin/SystemStatusCollector.php:258
-#: src/Admin/SystemStatusCollector.php:267
+#: src/Admin/SystemStatusCollector.php:261
+#: src/Admin/SystemStatusCollector.php:270
 msgid "Unavailable"
 msgstr ""
 
@@ -530,9 +532,9 @@ msgstr ""
 #: src/Admin/SystemStatusCollector.php:89
 #: src/Admin/SystemStatusCollector.php:90
 #: src/Admin/SystemStatusCollector.php:170
-#: src/Admin/SystemStatusCollector.php:258
-#: src/Admin/SystemStatusCollector.php:270
+#: src/Admin/SystemStatusCollector.php:261
 #: src/Admin/SystemStatusCollector.php:273
+#: src/Admin/SystemStatusCollector.php:276
 msgid "Available"
 msgstr ""
 
@@ -871,7 +873,7 @@ msgstr ""
 #: src/Admin/Logs.php:341
 #: src/Admin/MediaAuditor.php:165
 #: src/Admin/NetworkSettings.php:79
-#: src/Admin/Settings.php:522
+#: src/Admin/Settings.php:523
 #: src/Sitemap/Orchestrator.php:451
 msgid "Unauthorized"
 msgstr ""
@@ -921,10 +923,10 @@ msgstr ""
 #: src/Admin/Logs.php:338
 #: src/Admin/MediaAuditor.php:158
 #: src/Admin/NetworkSettings.php:90
-#: src/Admin/Settings.php:457
-#: src/Admin/Settings.php:515
-#: src/Admin/Settings/SettingsAjax.php:113
-#: src/Admin/Settings/SettingsAjax.php:348
+#: src/Admin/Settings.php:458
+#: src/Admin/Settings.php:516
+#: src/Admin/Settings/SettingsAjax.php:117
+#: src/Admin/Settings/SettingsAjax.php:408
 #: src/Admin/SetupWizard/SetupWizardController.php:141
 #: src/Sitemap/Orchestrator.php:462
 msgid "Invalid request method."
@@ -1037,7 +1039,8 @@ msgstr ""
 #: src/Admin/DeploymentGuidance.php:59
 #: src/Admin/SystemStatusCollector.php:187
 #: src/Admin/SystemStatusCollector.php:210
-#: src/Admin/SystemStatusCollector.php:249
+#: src/Admin/SystemStatusCollector.php:250
+#: src/Admin/SystemStatusCollector.php:252
 msgid "Configured"
 msgstr ""
 
@@ -1725,8 +1728,9 @@ msgstr ""
 #: src/Admin/DiscoveryAuditor.php:51
 #: src/Admin/EdgeOptimizationController.php:77
 #: src/Admin/EdgeOptimizationController.php:474
-#: src/Admin/Settings/SettingsAjax.php:164
-#: src/Admin/Settings/SettingsAjax.php:200
+#: src/Admin/Settings/SettingsAjax.php:168
+#: src/Admin/Settings/SettingsAjax.php:204
+#: src/Admin/Settings/SettingsAjax.php:262
 #: src/Admin/SetupWizard/SetupWizardController.php:104
 msgid "Insufficient permissions."
 msgstr ""
@@ -2751,49 +2755,71 @@ msgstr ""
 msgid "Page search is unavailable. Please try again."
 msgstr ""
 
-#: src/Admin/InternationalPanel.php:69
+#: src/Admin/InternationalPanel.php:76
 #: assets/js/sitemap-exclusion.js:189
 msgid "Cybermaps International"
 msgstr ""
 
-#: src/Admin/InternationalPanel.php:105
+#: src/Admin/InternationalPanel.php:112
 msgid "Translation integrations are disabled."
 msgstr ""
 
-#: src/Admin/InternationalPanel.php:126
+#: src/Admin/InternationalPanel.php:133
 msgid "This post cannot be updated through the translation panel."
 msgstr ""
 
-#: src/Admin/InternationalPanel.php:151
+#: src/Admin/InternationalPanel.php:159
 #: assets/js/sitemap-exclusion.js:210
 msgid "Translation group ID"
 msgstr ""
 
-#: src/Admin/InternationalPanel.php:152
+#: src/Admin/InternationalPanel.php:160
 msgid "Enter an existing group ID"
 msgstr ""
 
-#: src/Admin/InternationalPanel.php:154
+#: src/Admin/InternationalPanel.php:162
 msgid "Remove this post and pause automatic translation sync"
 msgstr ""
 
-#: src/Admin/InternationalPanel.php:156
+#: src/Admin/InternationalPanel.php:164
 msgid "Resume automatic translation sync"
 msgstr ""
 
-#: src/Admin/InternationalPanel.php:158
+#: src/Admin/InternationalPanel.php:166
 msgid "Create a new translation group for this post"
 msgstr ""
 
-#: src/Admin/InternationalPanel.php:160
+#: src/Admin/InternationalPanel.php:168
 msgid "To connect translations across sites, create a group on the original post and enter its displayed ID on each translated post."
 msgstr ""
 
-#: src/Admin/InternationalPanel.php:162
+#: src/Admin/InternationalPanel.php:170
 msgid "Automatic WPML or Polylang grouping is paused for this post until you resume it or assign a group manually."
 msgstr ""
 
-#: src/Admin/InternationalPanel.php:335
+#: src/Admin/InternationalPanel.php:286
+msgid "You can only change translation relationships for posts you can edit."
+msgstr ""
+
+#. translators: %d: translation group ID.
+#: src/Admin/InternationalPanel.php:354
+#, php-format
+msgid "Translation group %d does not exist. Create a group on the original post first, then enter its displayed ID."
+msgstr ""
+
+#. translators: %d: translation group ID.
+#: src/Admin/InternationalPanel.php:368
+#, php-format
+msgid "You cannot join translation group %d because you cannot edit every post already in that group. Ask a network administrator or an authorized editor to make this assignment."
+msgstr ""
+
+#. translators: 1: translation group ID, 2: normalized language tag.
+#: src/Admin/InternationalPanel.php:379
+#, php-format
+msgid "Translation group %1$d already contains a %2$s translation. Choose a different group or update the existing translation."
+msgstr ""
+
+#: src/Admin/InternationalPanel.php:521
 msgid "The translation action did not complete. The post, relationship, or sync-pause changes may already have been saved. Reload this post to check its current state before retrying."
 msgstr ""
 
@@ -3208,432 +3234,436 @@ msgstr ""
 msgid "The media audit database query failed. Check database health and try again."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:105
+#: src/Admin/MigrationHub.php:106
 msgid "The stored Cybermaps configuration exceeds the 1 MB portable-backup limit. Reduce unusually large configuration fields before exporting."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:182
+#: src/Admin/MigrationHub.php:183
 msgid "The AI Configuration Brief exceeds the 1 MB portable-file limit. Reduce unusually large public identity or configuration values before exporting."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:232
+#: src/Admin/MigrationHub.php:233
 msgid "The configuration file changed after preview. Preview it again before importing."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:239
+#: src/Admin/MigrationHub.php:240
 msgid "The destination configuration changed after preview. Preview the file again before importing."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:250
+#: src/Admin/MigrationHub.php:251
 msgid "The destination configuration changed while the import was being prepared. Preview the file again before importing."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:280
+#: src/Admin/MigrationHub.php:281
 msgid "The configuration file exceeds the 1 MB import limit."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:285
+#: src/Admin/MigrationHub.php:286
 msgid "The configuration file is empty."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:289
+#: src/Admin/MigrationHub.php:290
 msgid "The requested configuration import mode is invalid."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:293
-#: src/Admin/MigrationHub.php:336
+#: src/Admin/MigrationHub.php:294
+#: src/Admin/MigrationHub.php:337
 msgid "Another Cybermaps configuration import is already running in this request."
 msgstr ""
 
 #. translators: %s: JSON parser error message.
-#: src/Admin/MigrationHub.php:304
+#: src/Admin/MigrationHub.php:305
 #, php-format
 msgid "The configuration JSON is invalid: %s"
 msgstr ""
 
-#: src/Admin/MigrationHub.php:310
+#: src/Admin/MigrationHub.php:311
 msgid "AI Configuration Briefs use Smart Merge only."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:316
+#: src/Admin/MigrationHub.php:317
 msgid "Full Replace requires a complete Cybermaps JSON backup. AI Configuration Briefs use Smart Merge only."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:323
+#: src/Admin/MigrationHub.php:324
 #: assets/js/admin-command-center.js:407
 msgid "Use a complete Cybermaps JSON backup or a version 2 AI Configuration Brief. Earlier Markdown templates are no longer supported."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:618
+#: src/Admin/MigrationHub.php:619
 msgid "The configuration JSON must be an object."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:635
+#: src/Admin/MigrationHub.php:636
 msgid "The AI Configuration Brief is missing its protected JSON changes block."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:640
+#: src/Admin/MigrationHub.php:641
 msgid "The AI Configuration Brief contains more than one changes block."
 msgstr ""
 
 #. translators: %s: JSON parser error message.
-#: src/Admin/MigrationHub.php:658
+#: src/Admin/MigrationHub.php:659
 #, php-format
 msgid "The AI Configuration Brief changes block contains invalid JSON: %s"
 msgstr ""
 
-#: src/Admin/MigrationHub.php:692
+#: src/Admin/MigrationHub.php:693
 msgid "Advanced & Maintenance"
 msgstr ""
 
-#: src/Admin/MigrationHub.php:693
+#: src/Admin/MigrationHub.php:694
 msgid "Uninstall cleanup"
 msgstr ""
 
-#: src/Admin/MigrationHub.php:711
+#: src/Admin/MigrationHub.php:712
 msgid "Cybermaps Settings"
 msgstr ""
 
-#: src/Admin/MigrationHub.php:712
+#: src/Admin/MigrationHub.php:713
 #: src/Admin/Settings/Tabs/Sitemaps.php:35
 msgid "Content Discovery Strategy"
 msgstr ""
 
-#: src/Admin/MigrationHub.php:713
+#: src/Admin/MigrationHub.php:714
 msgid "Crawler Policy"
 msgstr ""
 
-#: src/Admin/MigrationHub.php:714
+#: src/Admin/MigrationHub.php:715
 msgid "Site Identity"
 msgstr ""
 
-#: src/Admin/MigrationHub.php:715
+#: src/Admin/MigrationHub.php:716
 msgid "IndexNow Credential"
 msgstr ""
 
-#: src/Admin/MigrationHub.php:1266
+#: src/Admin/MigrationHub.php:1267
 msgid "The precise identity type is not compatible with the selected primary identity type."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:1275
+#: src/Admin/MigrationHub.php:1276
 msgid "Identity latitude and longitude must either both be configured or both be empty."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:1295
+#: src/Admin/MigrationHub.php:1296
 msgid "RAG chunk overlap cannot exceed half of the selected chunk size."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:1346
+#: src/Admin/MigrationHub.php:1347
 msgid "The AI Configuration Brief changes property must be an object."
 msgstr ""
 
 #. translators: %s: unknown JSON property.
-#: src/Admin/MigrationHub.php:1370
+#: src/Admin/MigrationHub.php:1371
 #, php-format
 msgid "Unknown AI configuration envelope property: %s."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:1375
+#: src/Admin/MigrationHub.php:1376
 msgid "This is not a Cybermaps AI Configuration Brief changes envelope."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:1378
+#: src/Admin/MigrationHub.php:1379
 msgid "This AI Configuration Brief format version is not supported."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:1381
+#: src/Admin/MigrationHub.php:1382
 msgid "The AI Configuration Brief plugin version is missing or invalid."
 msgstr ""
 
 #. translators: 1: brief plugin version, 2: installed plugin version.
-#: src/Admin/MigrationHub.php:1385
+#: src/Admin/MigrationHub.php:1386
 #, php-format
 msgid "This brief targets Cybermaps %1$s; the destination is running %2$s. Review every normalized value carefully."
 msgstr ""
 
 #. translators: %s: unknown section ID.
-#: src/Admin/MigrationHub.php:1422
+#: src/Admin/MigrationHub.php:1423
 #, php-format
 msgid "Unknown AI configuration section: %s."
 msgstr ""
 
 #. translators: %s: configuration section ID.
-#: src/Admin/MigrationHub.php:1430
+#: src/Admin/MigrationHub.php:1431
 #, php-format
 msgid "AI configuration section %s must be an object."
 msgstr ""
 
 #. translators: 1: unknown or misplaced field ID, 2: section ID.
-#: src/Admin/MigrationHub.php:1512
+#: src/Admin/MigrationHub.php:1513
 #, php-format
 msgid "Unknown or misplaced AI configuration field %1$s in section %2$s."
 msgstr ""
 
 #. translators: 1: field path, 2: required JSON type.
-#: src/Admin/MigrationHub.php:1575
+#: src/Admin/MigrationHub.php:1576
 #, php-format
 msgid "%1$s must be a JSON %2$s."
 msgstr ""
 
 #. translators: %s: human-readable configuration field path.
-#: src/Admin/MigrationHub.php:1608
+#: src/Admin/MigrationHub.php:1609
 #, php-format
 msgid "%s must use the required fixed value."
 msgstr ""
 
 #. translators: %s: human-readable configuration field path.
-#: src/Admin/MigrationHub.php:1653
+#: src/Admin/MigrationHub.php:1654
 #, php-format
 msgid "%s does not match an accepted value shape."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1720
+#: src/Admin/MigrationHub.php:1721
 #, php-format
 msgid "%s contains a value outside its allowed choices."
 msgstr ""
 
 #. translators: 1: field path, 2: comparison description, 3: accepted bound.
-#: src/Admin/MigrationHub.php:1743
+#: src/Admin/MigrationHub.php:1744
 #, php-format
 msgid "%1$s %2$s %3$s."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1766
+#: src/Admin/MigrationHub.php:1767
 #, php-format
 msgid "%s does not match the accepted format."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1770
+#: src/Admin/MigrationHub.php:1771
 #, php-format
 msgid "%s must be a valid email address."
 msgstr ""
 
 #. translators: 1: field path, 2: validation description.
-#: src/Admin/MigrationHub.php:1795
+#: src/Admin/MigrationHub.php:1796
 #, php-format
 msgid "%1$s %2$s."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1815
+#: src/Admin/MigrationHub.php:1816
 #, php-format
 msgid "%s must be a public HTTP or HTTPS URL without embedded credentials."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1819
+#: src/Admin/MigrationHub.php:1820
 #, php-format
 msgid "%s must use a publicly routable HTTP or HTTPS host."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1823
+#: src/Admin/MigrationHub.php:1824
 #, php-format
 msgid "%s must not contain a query string."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1827
+#: src/Admin/MigrationHub.php:1828
 #, php-format
 msgid "%s must not contain a URL fragment."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1858
+#: src/Admin/MigrationHub.php:1859
 #, php-format
 msgid "%s contains too many lines."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1884
+#: src/Admin/MigrationHub.php:1885
 #, php-format
 msgid "%s contains too few items."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1888
+#: src/Admin/MigrationHub.php:1889
 #, php-format
 msgid "%s contains too many items."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1906
+#: src/Admin/MigrationHub.php:1907
 #, php-format
 msgid "%s must not contain duplicate items."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1942
+#: src/Admin/MigrationHub.php:1943
 #, php-format
 msgid "%s contains too many nested items."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1948
+#: src/Admin/MigrationHub.php:1949
 #, php-format
 msgid "%s exceeds the accepted combined size."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1968
+#: src/Admin/MigrationHub.php:1969
 #, php-format
 msgid "%s contains too few properties."
 msgstr ""
 
 #. translators: %s: validation field path.
-#: src/Admin/MigrationHub.php:1972
+#: src/Admin/MigrationHub.php:1973
 #, php-format
 msgid "%s contains too many properties."
 msgstr ""
 
 #. translators: 1: field path, 2: required property name.
-#: src/Admin/MigrationHub.php:1990
+#: src/Admin/MigrationHub.php:1991
 #, php-format
 msgid "%1$s is missing required property %2$s."
 msgstr ""
 
 #. translators: 1: field path, 2: unknown property name.
-#: src/Admin/MigrationHub.php:2015
+#: src/Admin/MigrationHub.php:2016
 #, php-format
 msgid "%1$s contains unknown property %2$s."
 msgstr ""
 
 #. translators: 1: field path, 2: invalid property name.
-#: src/Admin/MigrationHub.php:2038
+#: src/Admin/MigrationHub.php:2039
 #, php-format
 msgid "%1$s contains an invalid property name: %2$s."
 msgstr ""
 
 #. translators: 1: field path, 2: first property name, 3: second property name.
-#: src/Admin/MigrationHub.php:2057
+#: src/Admin/MigrationHub.php:2058
 #, php-format
 msgid "%1$s requires %2$s and %3$s to differ."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2101
+#: src/Admin/MigrationHub.php:2102
 msgid "The Cybermaps configuration changed while it was being read. Try the operation again."
 msgstr ""
 
 #. translators: %s: JSON parser error message.
-#: src/Admin/MigrationHub.php:2213
+#: src/Admin/MigrationHub.php:2214
 #, php-format
 msgid "The backup JSON is invalid: %s"
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2227
+#: src/Admin/MigrationHub.php:2228
 msgid "The backup does not contain configuration data."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2242
+#: src/Admin/MigrationHub.php:2243
 msgid "This is not a Cybermaps configuration backup."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2245
+#: src/Admin/MigrationHub.php:2246
 msgid "This Cybermaps backup version is not supported."
 msgstr ""
 
 #. translators: %s: missing configuration group.
-#: src/Admin/MigrationHub.php:2260
+#: src/Admin/MigrationHub.php:2261
 #, php-format
 msgid "The backup is incomplete: %s is missing."
 msgstr ""
 
 #. translators: %s: malformed configuration group.
-#: src/Admin/MigrationHub.php:2269
+#: src/Admin/MigrationHub.php:2270
 #, php-format
 msgid "The backup is malformed: %s must be a configuration object."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2285
+#: src/Admin/MigrationHub.php:2286
 msgid "The backup is incomplete: cybermaps_indexnow_key is missing or malformed."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2291
+#: src/Admin/MigrationHub.php:2292
 msgid "The backup contains configuration groups that are not supported by this format version."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2296
+#: src/Admin/MigrationHub.php:2297
 msgid "The backup is malformed: api_secret must be a scalar value."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2327
+#: src/Admin/MigrationHub.php:2328
 msgid "The backup contains configuration values that cannot be verified safely."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2332
+#: src/Admin/MigrationHub.php:2333
 msgid "The backup integrity check failed. Download a fresh backup and try again."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2428
+#: src/Admin/MigrationHub.php:2429
 msgid "The destination API secret was preserved because the backup did not contain one."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2464
+#: src/Admin/MigrationHub.php:2460
+msgid "The backup contains a weak or legacy API secret (value redacted). It will be restored exactly for compatibility. Rotate it after import."
+msgstr ""
+
+#: src/Admin/MigrationHub.php:2473
 msgid "The backup did not contain an API secret, so Cybermaps generated a new one during Full Replace."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2604
+#: src/Admin/MigrationHub.php:2623
 msgid "The destination IndexNow key was preserved because the backup did not contain one."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2677
+#: src/Admin/MigrationHub.php:2696
 msgid "The import failed and Cybermaps could not reconcile the remaining configuration. Conflicting values were preserved. Review configuration and publication status before retrying."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2707
+#: src/Admin/MigrationHub.php:2726
 msgid "The prepared import contains an unsupported configuration target."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2731
+#: src/Admin/MigrationHub.php:2750
 msgid "The prepared import is missing its destination-state guard."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2767
+#: src/Admin/MigrationHub.php:2786
 msgid "The destination configuration changed after preparation. Preview the file again before importing."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2776
+#: src/Admin/MigrationHub.php:2795
 msgid "WordPress could not verify the complete imported configuration."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2811
+#: src/Admin/MigrationHub.php:2830
 msgid "The configuration changed during import or the database write failed. Preview again before retrying."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2828
+#: src/Admin/MigrationHub.php:2847
 msgid "The import failed before any configuration values were written."
 msgstr ""
 
 #. translators: %s: comma-separated configuration group names.
-#: src/Admin/MigrationHub.php:2838
+#: src/Admin/MigrationHub.php:2857
 #, php-format
 msgid "The import failed and Cybermaps could not fully restore these configuration groups: %s. Conflicting values were preserved. Review the settings before retrying."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:2847
+#: src/Admin/MigrationHub.php:2866
 msgid "The import failed. Cybermaps restored the previous configuration."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:3059
+#: src/Admin/MigrationHub.php:3078
 msgid "Canonical JSON nesting exceeds the supported depth."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:3123
+#: src/Admin/MigrationHub.php:3142
 msgid "Could not encode a canonical JSON object key."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:3161
+#: src/Admin/MigrationHub.php:3180
 msgid "Could not encode a canonical JSON value."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:3172
+#: src/Admin/MigrationHub.php:3191
 msgid "Cybermaps cannot back up a non-finite numeric configuration value."
 msgstr ""
 
-#: src/Admin/MigrationHub.php:3192
+#: src/Admin/MigrationHub.php:3211
 msgid "Cybermaps could not encode a numeric configuration value without losing precision."
 msgstr ""
 
@@ -3670,39 +3700,72 @@ msgstr ""
 msgid "Page status"
 msgstr ""
 
+#: src/Admin/Settings/Fields/FieldRenderer.php:152
+msgid "Rotate the REST API secret now? Update any integration using the current secret. Rotation saves only the generated secret and clears any replacement you entered in this field."
+msgstr ""
+
 #: src/Admin/Settings/Fields/FieldRenderer.php:154
-msgid "Secret key for authenticating restricted REST API routes. Pass this in the <code>X-Cybermaps-Secret</code> header."
+msgid "Leave blank to keep the current secret, or enter a new secret (24+ characters)"
 msgstr ""
 
-#: src/Admin/Settings/Fields/FieldRenderer.php:162
-msgid "Enable On-page Video Schema"
+#: src/Admin/Settings/Fields/FieldRenderer.php:155
+msgid "Authenticate restricted REST API requests with the <code>X-Cybermaps-Secret</code> header. New secrets must use 24 to 128 printable ASCII characters without whitespace."
 msgstr ""
 
-#: src/Admin/Settings/Fields/FieldRenderer.php:167
-msgid "Stored-video markup:"
+#: src/Admin/Settings/Fields/FieldRenderer.php:156
+msgid "Current secret:"
 msgstr ""
 
-#: src/Admin/Settings/Fields/FieldRenderer.php:167
-msgid "Cybermaps detects supported video markup in stored content and emits VideoObject JSON-LD on qualifying singular pages. Output should be validated; a search feature is never guaranteed."
+#: src/Admin/Settings/Fields/FieldRenderer.php:157
+#: src/Admin/Settings/Fields/FieldRenderer.php:158
+msgid "Configured (value hidden)."
 msgstr ""
 
-#: src/Admin/Settings/Fields/FieldRenderer.php:174
-msgid "Core compatibility files (recommended)"
+#: src/Admin/Settings/Fields/FieldRenderer.php:158
+msgid "Not configured."
 msgstr ""
 
-#: src/Admin/Settings/Fields/FieldRenderer.php:175
-msgid "Full publication cache (advanced)"
+#: src/Admin/Settings/Fields/FieldRenderer.php:161
+msgid "The stored API secret does not meet the current strength requirements. It remains active for compatibility. Rotate it as soon as possible."
+msgstr ""
+
+#: src/Admin/Settings/Fields/FieldRenderer.php:163
+msgid "Rotate Secret"
+msgstr ""
+
+#: src/Admin/Settings/Fields/FieldRenderer.php:166
+msgid "New API secret"
 msgstr ""
 
 #: src/Admin/Settings/Fields/FieldRenderer.php:176
+msgid "Enable On-page Video Schema"
+msgstr ""
+
+#: src/Admin/Settings/Fields/FieldRenderer.php:181
+msgid "Stored-video markup:"
+msgstr ""
+
+#: src/Admin/Settings/Fields/FieldRenderer.php:181
+msgid "Cybermaps detects supported video markup in stored content and emits VideoObject JSON-LD on qualifying singular pages. Output should be validated; a search feature is never guaranteed."
+msgstr ""
+
+#: src/Admin/Settings/Fields/FieldRenderer.php:188
+msgid "Core compatibility files (recommended)"
+msgstr ""
+
+#: src/Admin/Settings/Fields/FieldRenderer.php:189
+msgid "Full publication cache (advanced)"
+msgstr ""
+
+#: src/Admin/Settings/Fields/FieldRenderer.php:190
 msgid "Dynamic only — publish no files"
 msgstr ""
 
-#: src/Admin/Settings/Fields/FieldRenderer.php:185
+#: src/Admin/Settings/Fields/FieldRenderer.php:199
 msgid "Multisite safety:"
 msgstr ""
 
-#: src/Admin/Settings/Fields/FieldRenderer.php:185
+#: src/Admin/Settings/Fields/FieldRenderer.php:199
 msgid "Physical origin-root files are disabled because sites share a web root. WordPress native routing remains active for the network origin."
 msgstr ""
 
@@ -3726,86 +3789,102 @@ msgstr ""
 msgid "The imported crawler policy has invalid fields or exceeds its limits."
 msgstr ""
 
+#: src/Admin/Settings/Sanitizers/SettingsAdvancedNormalizer.php:167
+msgid "Cybermaps could not generate a strong API secret."
+msgstr ""
+
+#: src/Admin/Settings/Sanitizers/SettingsAdvancedNormalizer.php:250
+msgid "The submitted API secret was rejected. Use 24 to 128 printable ASCII characters without whitespace and with enough variation, or use Rotate Secret to generate one."
+msgstr ""
+
 #: src/Admin/Settings/Sanitizers/SettingsSanitizer.php:91
 msgid "PHP truncated the Cybermaps settings request before it was complete. No Cybermaps settings were changed; reduce unusually large repeater lists or ask your host to raise max_input_vars, then try again."
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:18
+#: src/Admin/Settings/SettingsAjax.php:22
 msgid "Cybermaps is retiring earlier public export files. Until cleanup finishes, a web server can still deliver an old file directly. Resolve any file conflicts below or route affected URLs to WordPress."
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:42
+#: src/Admin/Settings/SettingsAjax.php:46
 msgid "Cybermaps Static File Engine needs attention"
 msgstr ""
 
 #. translators: %d: number of unresolved generated-file errors.
-#: src/Admin/Settings/SettingsAjax.php:47
+#: src/Admin/Settings/SettingsAjax.php:51
 #, php-format
 msgid "Cybermaps recorded %d unresolved generated-file error. The conflicted or failed file was not changed."
 msgid_plural "Cybermaps recorded %d unresolved generated-file errors. Conflicted or failed files were not changed."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Admin/Settings/SettingsAjax.php:59
+#: src/Admin/Settings/SettingsAjax.php:63
 msgid "Resolve the ownership conflict or filesystem error, then regenerate static files."
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:69
+#: src/Admin/Settings/SettingsAjax.php:73
 msgid "The file could not be written."
 msgstr ""
 
 #. translators: 1: number of displayed errors, 2: total number of errors.
-#: src/Admin/Settings/SettingsAjax.php:81
+#: src/Admin/Settings/SettingsAjax.php:85
 #, php-format
 msgid "Showing the first %1$d of %2$d errors."
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:92
+#: src/Admin/Settings/SettingsAjax.php:96
 msgid "Review Static File Engine settings"
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:117
+#: src/Admin/Settings/SettingsAjax.php:121
 msgid "You are not allowed to export Cybermaps configuration."
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:118
-#: src/Admin/Settings/SettingsAjax.php:137
+#: src/Admin/Settings/SettingsAjax.php:122
+#: src/Admin/Settings/SettingsAjax.php:141
 msgid "Configuration Export Error"
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:134
+#: src/Admin/Settings/SettingsAjax.php:138
 msgid "Cybermaps could not generate the configuration download. Review the stored settings and try again."
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:180
+#: src/Admin/Settings/SettingsAjax.php:184
 msgid "Cybermaps could not preview this configuration file. No settings were changed."
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:213
+#: src/Admin/Settings/SettingsAjax.php:217
 #: assets/js/admin-command-center.js:501
 msgid "Preview this file before applying it."
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:237
+#: src/Admin/Settings/SettingsAjax.php:241
 msgid "The configuration import did not complete. Review the current settings before retrying."
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:265
+#: src/Admin/Settings/SettingsAjax.php:274
+msgid "Cybermaps could not confirm the API secret rotation. Try rotating again."
+msgstr ""
+
+#: src/Admin/Settings/SettingsAjax.php:284
+msgid "A new API secret was generated. Copy it now; it will not be shown again."
+msgstr ""
+
+#: src/Admin/Settings/SettingsAjax.php:325
 msgid "No configuration data provided."
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:311
+#: src/Admin/Settings/SettingsAjax.php:371
 #: assets/js/admin-command-center.js:509
 msgid "Acknowledge the high-impact changes before applying this configuration."
 msgstr ""
 
 #. translators: 1: changed configuration groups, 2: unchanged configuration groups.
-#: src/Admin/Settings/SettingsAjax.php:328
+#: src/Admin/Settings/SettingsAjax.php:388
 #, php-format
 msgid "Configuration import complete. Changed groups: %1$d; already current: %2$d."
 msgstr ""
 
-#: src/Admin/Settings/SettingsAjax.php:365
+#: src/Admin/Settings/SettingsAjax.php:425
 msgid "Settings"
 msgstr ""
 
@@ -6335,7 +6414,7 @@ msgstr ""
 msgid "%s custom rows are active. Choose Save content strategy to publish them."
 msgstr ""
 
-#. translators: %s: site profile label.
+#. translators: %s: number of customized content-group rows.
 #: src/Admin/Settings/Tabs/Sitemaps/SitemapsSections.php:428
 #, php-format
 msgid "The %s baseline is loaded with no custom rows. Review it, then choose Save content strategy."
@@ -6347,19 +6426,19 @@ msgstr ""
 msgid "The %s baseline is loaded and 1 custom row was preserved. Review it, then choose Save content strategy."
 msgstr ""
 
-#. translators: 1: site profile label, 2: number of preserved customized rows.
+#. translators: %s: site profile label.
 #: src/Admin/Settings/Tabs/Sitemaps/SitemapsSections.php:430
 #, php-format
 msgid "The %1$s baseline is loaded and %2$s custom rows were preserved. Review them, then choose Save content strategy."
 msgstr ""
 
-#. translators: %s: site profile label.
+#. translators: 1: site profile label, 2: number of preserved customized rows.
 #: src/Admin/Settings/Tabs/Sitemaps/SitemapsSections.php:431
 #, php-format
 msgid "All rows now use the %s profile baseline. Choose Save content strategy to publish them."
 msgstr ""
 
-#. translators: %s: suggested site profile label.
+#. translators: %s: site profile label.
 #: src/Admin/Settings/Tabs/Sitemaps/SitemapsSections.php:432
 #, php-format
 msgid "Suggested profile: %s"
@@ -6705,7 +6784,7 @@ msgstr ""
 
 #: src/Admin/SettingsPage.php:446
 #: src/Admin/SitemapStatus.php:659
-#: src/Discovery/StaticBridge.php:5544
+#: src/Discovery/StaticBridge.php:5583
 msgid "Cybermaps XML sitemap management is disabled."
 msgstr ""
 
@@ -8190,62 +8269,70 @@ msgid "Configuration incomplete or invalid"
 msgstr ""
 
 #: src/Admin/SystemStatusCollector.php:247
-msgid "Provide an allowed PURGE endpoint and a secret. This read-only check sends no PURGE request."
+msgid "Provide an allowed HTTPS PURGE endpoint or a loopback HTTP endpoint, together with a secret. Non-loopback cleartext HTTP requires the explicit insecure-transport opt-in. This read-only check sends no PURGE request."
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:249
+#: src/Admin/SystemStatusCollector.php:250
+msgid "Insecure HTTP opt-in"
+msgstr ""
+
+#: src/Admin/SystemStatusCollector.php:250
+msgid "Non-loopback cleartext HTTP is explicitly opted in for the Varnish PURGE endpoint. Use HTTPS or a loopback HTTP endpoint instead. The endpoint and secret are intentionally not shown; this read-only check sends no PURGE request."
+msgstr ""
+
+#: src/Admin/SystemStatusCollector.php:252
 msgid "Enabled for diagnostic context"
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:249
+#: src/Admin/SystemStatusCollector.php:252
 msgid "Configuration passed the read-only check. Enablement and target eligibility are checked for every invalidation event; delivery has not been tested."
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:259
+#: src/Admin/SystemStatusCollector.php:262
 msgid "Benefits PHP automatically"
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:259
+#: src/Admin/SystemStatusCollector.php:262
 msgid "Not active"
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:261
+#: src/Admin/SystemStatusCollector.php:264
 msgid "Compiled PHP bytecode is cached by the runtime; no Cybermaps-specific integration is required."
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:261
+#: src/Admin/SystemStatusCollector.php:264
 msgid "Enable OPcache at the PHP service level when appropriate."
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:267
+#: src/Admin/SystemStatusCollector.php:270
 msgid "Not used"
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:267
+#: src/Admin/SystemStatusCollector.php:270
 msgid "The required runtime or plugin integration was not detected."
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:270
+#: src/Admin/SystemStatusCollector.php:273
 msgid "Disabled in Cybermaps"
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:270
+#: src/Admin/SystemStatusCollector.php:273
 msgid "This optimization is available but its Cybermaps opt-out is active."
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:273
+#: src/Admin/SystemStatusCollector.php:276
 msgid "Used by Cybermaps"
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:278
+#: src/Admin/SystemStatusCollector.php:281
 msgid "Redis-backed WordPress object cache detected."
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:281
+#: src/Admin/SystemStatusCollector.php:284
 msgid "Persistent WordPress object cache detected; Memcached is available."
 msgstr ""
 
-#: src/Admin/SystemStatusCollector.php:284
+#: src/Admin/SystemStatusCollector.php:287
 msgid "A persistent WordPress object-cache drop-in is active."
 msgstr ""
 
@@ -9303,35 +9390,41 @@ msgstr ""
 msgid "Administrator-only removal of owned static publication files."
 msgstr ""
 
-#: src/Core/RestAPI.php:106
+#: src/Core/RestAPI.php:115
 msgid "Search query string."
 msgstr ""
 
-#: src/Core/RestAPI.php:114
+#: src/Core/RestAPI.php:123
 msgid "Maximum number of results to return."
 msgstr ""
 
-#: src/Core/RestAPI.php:229
+#: src/Core/RestAPI.php:238
 msgid "The MCP Server Card is unavailable while MCP is disabled."
 msgstr ""
 
-#: src/Core/RestAPI.php:367
+#: src/Core/RestAPI.php:386
 msgid "The experimental budgeted site briefing is disabled."
 msgstr ""
 
-#: src/Core/RestAPI.php:631
+#: src/Core/RestAPI.php:545
+#: src/Core/RestAPI.php:584
+#: src/Discovery/LLMSTLDR.php:142
+msgid "Cybermaps content changed during budgeted briefing publication. Please retry shortly."
+msgstr ""
+
+#: src/Core/RestAPI.php:747
 msgid "No completed content report run exists."
 msgstr ""
 
-#: src/Core/RestAPI.php:655
+#: src/Core/RestAPI.php:771
 msgid "The requested content report run was not found."
 msgstr ""
 
-#: src/Core/RestAPI.php:669
+#: src/Core/RestAPI.php:785
 msgid "The saved content report is too large for a synchronous JSON response. Use the bounded CSV export from Reports."
 msgstr ""
 
-#: src/Core/RestAPI.php:681
+#: src/Core/RestAPI.php:797
 msgid "The saved content report could not be loaded from the database."
 msgstr ""
 
@@ -9434,6 +9527,73 @@ msgstr ""
 msgid "A discovery publication could not be encoded as JSON."
 msgstr ""
 
+#: src/Discovery/Feed.php:113
+msgid "Cybermaps content changed during feed publication. Please retry shortly."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:101
+#: src/Discovery/GuardedPublicationCache.php:116
+msgid "The local file size could not be verified."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:112
+#: src/Discovery/GuardedPublicationCache.php:348
+msgid "The local publication target is not a regular file."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:120
+msgid "The file exceeds the safe ownership verification limit."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:127
+msgid "The file could not be read at its verified size."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:241
+msgid "The local path escapes its pinned canonical root."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:271
+msgid "The pinned local publication root is empty or invalid."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:276
+#: src/Discovery/GuardedPublicationCache.php:332
+msgid "Local publication metadata could not be inspected safely."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:280
+msgid "The pinned local publication root was replaced by a symbolic link."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:283
+msgid "The pinned local publication root is not a directory."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:287
+msgid "The pinned local publication root no longer resolves to itself."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:334
+msgid "The local publication target is missing."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:342
+msgid "A symbolic link was found in the local publication path and was not followed."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:345
+msgid "A local publication path component is not a directory."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:363
+msgid "The local publication parent could not be resolved safely."
+msgstr ""
+
+#: src/Discovery/GuardedPublicationCache.php:368
+msgid "The local publication parent escapes its pinned canonical root."
+msgstr ""
+
 #: src/Discovery/IndexNow.php:125
 msgid "The IndexNow request did not complete."
 msgstr ""
@@ -9444,15 +9604,15 @@ msgstr ""
 msgid "IndexNow returned HTTP %d."
 msgstr ""
 
-#: src/Discovery/IndexNow.php:335
+#: src/Discovery/IndexNow.php:337
 msgid "The IndexNow key URL did not return HTTP 200 with the expected body."
 msgstr ""
 
-#: src/Discovery/IndexNow.php:341
+#: src/Discovery/IndexNow.php:343
 msgid "The public IndexNow key URL responded correctly."
 msgstr ""
 
-#: src/Discovery/Integrity.php:79
+#: src/Discovery/Integrity.php:84
 msgid "Cybermaps content changed during publication. Please retry shortly."
 msgstr ""
 
@@ -9516,51 +9676,47 @@ msgstr ""
 msgid "Automatic configuration requires direct WordPress filesystem access. No credentials are stored."
 msgstr ""
 
-#: src/Discovery/ManagedHtaccess.php:92
+#: src/Discovery/ManagedHtaccess.php:93
 msgid "The WordPress front-controller root could not be safely identified."
 msgstr ""
 
-#: src/Discovery/ManagedHtaccess.php:103
-msgid "The existing .htaccess exceeds the safe configuration size limit."
+#: src/Discovery/ManagedHtaccess.php:106
+msgid "Cybermaps could not verify the contents of .htaccess. Check the file before retrying."
 msgstr ""
 
-#: src/Discovery/ManagedHtaccess.php:107
-msgid "Cybermaps could not read .htaccess. No configuration was replaced."
-msgstr ""
-
-#: src/Discovery/ManagedHtaccess.php:117
+#: src/Discovery/ManagedHtaccess.php:118
 msgid "The WordPress root changed since installation. The previous configuration was preserved for manual review."
 msgstr ""
 
-#: src/Discovery/ManagedHtaccess.php:123
-msgid ".htaccess changed during the operation. Retry after other configuration changes finish."
-msgstr ""
-
-#: src/Discovery/ManagedHtaccess.php:130
+#: src/Discovery/ManagedHtaccess.php:128
 msgid "Configuration write pending."
 msgstr ""
 
-#: src/Discovery/ManagedHtaccess.php:134
-msgid "Cybermaps could not save configuration recovery data. No file was changed."
-msgstr ""
-
-#: src/Discovery/ManagedHtaccess.php:141
-msgid ".htaccess could not be written. Cybermaps attempted to restore the previous content."
-msgstr ""
-
-#: src/Discovery/ManagedHtaccess.php:148
+#: src/Discovery/ManagedHtaccess.php:136
 msgid "Rules written; public delivery has not yet been verified."
 msgstr ""
 
-#: src/Discovery/ManagedHtaccess.php:148
+#: src/Discovery/ManagedHtaccess.php:136
 msgid "Cybermaps managed block removed. Other rules were preserved."
 msgstr ""
 
-#: src/Discovery/ManagedHtaccess.php:161
+#: src/Discovery/ManagedHtaccess.php:147
+msgid "Cybermaps could not save configuration recovery data. No file was changed."
+msgstr ""
+
+#: src/Discovery/ManagedHtaccess.php:150
+msgid ".htaccess changed or exceeds the configuration size limit. The file was preserved."
+msgstr ""
+
+#: src/Discovery/ManagedHtaccess.php:160
+msgid ".htaccess could not be written. Check the file before retrying."
+msgstr ""
+
+#: src/Discovery/ManagedHtaccess.php:195
 msgid "The Cybermaps .htaccess block has external edits or ambiguous markers. It was preserved; automatic overwrite and removal were refused."
 msgstr ""
 
-#: src/Discovery/ManagedHtaccess.php:170
+#: src/Discovery/ManagedHtaccess.php:204
 msgid "The WordPress home path cannot be represented safely in automatic rewrite rules."
 msgstr ""
 
@@ -9660,50 +9816,50 @@ msgstr ""
 msgid "Cybermaps content changed during search. Please retry shortly."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:197
+#: src/Discovery/StaticBridge.php:201
 msgid "Automatic recovery is blocked because a paused stale process could resume a filesystem mutation. Stop or quiesce every Cybermaps static worker before confirming recovery."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:228
+#: src/Discovery/StaticBridge.php:232
 msgid "You are not allowed to resolve static publication recovery state."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:231
+#: src/Discovery/StaticBridge.php:235
 msgid "The exact static-worker quiescence confirmation was not supplied."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:238
+#: src/Discovery/StaticBridge.php:242
 msgid "The static recovery authorization is invalid or expired."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:245
+#: src/Discovery/StaticBridge.php:249
 msgid "The pending static intent is malformed and was preserved for administrator review."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:248
+#: src/Discovery/StaticBridge.php:252
 msgid "The pending static intent is malformed and cannot be resolved automatically."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:254
+#: src/Discovery/StaticBridge.php:258
 msgid "The pending static intent changed before recovery could begin."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:260
+#: src/Discovery/StaticBridge.php:264
 msgid "The static operation fence is still active or recovery could not acquire it."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:265
+#: src/Discovery/StaticBridge.php:269
 msgid "The pending static intent was preserved because recovery could not prove a safe terminal state."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:268
+#: src/Discovery/StaticBridge.php:272
 msgid "The pending static intent was reconciled safely."
 msgstr ""
 
 #: src/Discovery/StaticBridge.php:486
-#: src/Discovery/StaticBridge.php:1490
-#: src/Discovery/StaticBridge.php:1721
-#: src/Discovery/StaticBridge.php:3496
+#: src/Discovery/StaticBridge.php:1520
+#: src/Discovery/StaticBridge.php:1751
+#: src/Discovery/StaticBridge.php:3519
 msgid "Another generated-file operation is already running."
 msgstr ""
 
@@ -9711,477 +9867,459 @@ msgstr ""
 msgid "The generated-file ownership inventory could not be prepared safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:514
+#: src/Discovery/StaticBridge.php:517
 msgid "A previous public file still takes precedence at this URL. Resolve its ownership or route the URL to WordPress."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:587
-#: src/Discovery/StaticBridge.php:5678
+#: src/Discovery/StaticBridge.php:583
+#: src/Discovery/StaticBridge.php:5724
 msgid "The generated-file path is invalid."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:635
+#: src/Discovery/StaticBridge.php:629
 msgid "The WordPress filesystem API is unavailable."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:654
+#: src/Discovery/StaticBridge.php:648
 msgid "The physical publication root could not be resolved safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:668
+#: src/Discovery/StaticBridge.php:670
 msgid "WordPress could not initialize the filesystem."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:734
+#: src/Discovery/StaticBridge.php:730
 msgid "The existing file could not be read, so it was not overwritten."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:749
+#: src/Discovery/StaticBridge.php:745
 msgid "An existing file is not proven to be owned by Cybermaps and was not overwritten."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:765
+#: src/Discovery/StaticBridge.php:761
 msgid "The file changed after Cybermaps wrote it and was not overwritten."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:804
+#: src/Discovery/StaticBridge.php:800
 msgid "The file is current, but its ownership checkpoint could not be persisted."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:815
+#: src/Discovery/StaticBridge.php:811
 msgid "The generated file is already current."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:842
-msgid "The destination directory could not be created."
+#: src/Discovery/StaticBridge.php:832
+msgid "The destination directory could not be prepared safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:856
+#: src/Discovery/StaticBridge.php:841
 msgid "The destination directory is not writable."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:870
-msgid "A temporary file could not be created."
-msgstr ""
-
-#: src/Discovery/StaticBridge.php:884
+#: src/Discovery/StaticBridge.php:855
 msgid "The generated content could not be written to a temporary file."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:934
+#: src/Discovery/StaticBridge.php:950
 msgid "A file appeared at the destination during generation and was not overwritten."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:954
-msgid "The destination became too large to verify safely during generation and was not overwritten."
-msgstr ""
-
-#: src/Discovery/StaticBridge.php:978
+#: src/Discovery/StaticBridge.php:989
 msgid "The destination changed during generation and was not overwritten."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1033
+#: src/Discovery/StaticBridge.php:1043
 msgid "The generated write could not establish a durable recovery context."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1058
+#: src/Discovery/StaticBridge.php:1068
 msgid "The generated write was stopped because its durable recovery intent could not be checkpointed."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1070
+#: src/Discovery/StaticBridge.php:1080
 msgid "The generated write was stopped after preparing its recovery intent because the operation lease was lost."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1079
+#: src/Discovery/StaticBridge.php:1089
 msgid "The generated write was stopped because its recovery intent does not belong to the active operation lease."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1088
+#: src/Discovery/StaticBridge.php:1098
 msgid "The generated write was stopped immediately before publication because the operation lease was lost."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1121
+#: src/Discovery/StaticBridge.php:1125
+msgid "The publication path changed before the move. Its recovery intent was retained."
+msgstr ""
+
+#: src/Discovery/StaticBridge.php:1137
 msgid "The generated file could not be moved into place."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1148
+#: src/Discovery/StaticBridge.php:1168
 msgid "The generated file could not be verified after it was written, so the prior file state was restored."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1149
+#: src/Discovery/StaticBridge.php:1169
 msgid "The generated file could not be verified after it was written, and a safe rollback could not be proven."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1202
+#: src/Discovery/StaticBridge.php:1230
 msgid "The write was cancelled, but the prior file state could not be restored safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1270
+#: src/Discovery/StaticBridge.php:1299
 msgid "The generated write was rolled back because its ownership checkpoint could not be persisted."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1271
+#: src/Discovery/StaticBridge.php:1300
 msgid "The ownership checkpoint failed, and the prior file state could not be restored completely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1333
+#: src/Discovery/StaticBridge.php:1363
 msgid "The write was cancelled, but its prior file and ownership checkpoint could not both be restored safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1382
+#: src/Discovery/StaticBridge.php:1412
 msgid "The generated file and ownership checkpoint were written, but the recovery journal could not be cleared safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1394
+#: src/Discovery/StaticBridge.php:1424
 msgid "The generated file was written successfully."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1478
+#: src/Discovery/StaticBridge.php:1508
 msgid "Static publication is disabled on WordPress multisite."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1491
+#: src/Discovery/StaticBridge.php:1521
 msgid "The generated-file ownership inventory could not be migrated safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1511
+#: src/Discovery/StaticBridge.php:1541
 msgid "Configuration changed while static synchronization was starting; a fresh run was queued."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1528
+#: src/Discovery/StaticBridge.php:1558
 msgid "The static synchronization state could not be checkpointed safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1588
-#: src/Discovery/StaticBridge.php:1796
+#: src/Discovery/StaticBridge.php:1618
+#: src/Discovery/StaticBridge.php:1826
 msgid "Settings changed during generation; obsolete owned files were reconciled."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1607
+#: src/Discovery/StaticBridge.php:1637
 msgid "Static synchronization paused because its operation lease was lost."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1713
-#: src/Discovery/StaticBridge.php:1752
+#: src/Discovery/StaticBridge.php:1743
+#: src/Discovery/StaticBridge.php:1782
 msgid "Time-sensitive refresh is needed only in full static mode."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1730
-#: src/Discovery/StaticBridge.php:1803
+#: src/Discovery/StaticBridge.php:1760
+#: src/Discovery/StaticBridge.php:1833
 msgid "The time-sensitive refresh paused because its operation lease was lost."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1730
+#: src/Discovery/StaticBridge.php:1760
 msgid "Configuration changed while the time-sensitive refresh was starting; a fresh run was queued."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1777
+#: src/Discovery/StaticBridge.php:1807
 msgid "No time-sensitive publication changed since the last refresh."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1828
+#: src/Discovery/StaticBridge.php:1858
 msgid "The time-sensitive refresh completed, but its monotonic checkpoint could not be persisted."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1875
+#: src/Discovery/StaticBridge.php:1905
 msgid "The sitemap index was not updated because the time-sensitive News sitemap refresh failed."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1898
+#: src/Discovery/StaticBridge.php:1928
 msgid "The AI content inventory was unavailable for its time-sensitive refresh."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1933
+#: src/Discovery/StaticBridge.php:1963
 #: src/Discovery/StaticSyncRunner.php:1307
 msgid "The selected post no longer has a publishable RAG chunk payload."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1954
+#: src/Discovery/StaticBridge.php:1984
 msgid "The AI sitemap static target is unavailable."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1977
+#: src/Discovery/StaticBridge.php:2007
 msgid "Time-sensitive files were published, but their post transition index could not be verified."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:1990
+#: src/Discovery/StaticBridge.php:2020
 msgid "Unfinished time-sensitive work was preserved for a bounded retry."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:2317
+#: src/Discovery/StaticBridge.php:2347
 msgid "WordPress rejected the time-sensitive static refresh event."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:2497
+#: src/Discovery/StaticBridge.php:2527
 msgid "WordPress could not initialize the filesystem for stale-file reconciliation."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:2510
+#: src/Discovery/StaticBridge.php:2540
 msgid "The ownership cursor could not be read safely; reconciliation was deferred."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:2608
+#: src/Discovery/StaticBridge.php:2638
 msgid "An invalid generated-file ownership record was retained."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:2640
-#: src/Discovery/StaticBridge.php:4129
+#: src/Discovery/StaticBridge.php:2670
+#: src/Discovery/StaticBridge.php:4163
 msgid "The stale file could not be proven unchanged and was retained."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:2660
+#: src/Discovery/StaticBridge.php:2690
 msgid "Stale-file reconciliation could not checkpoint its ownership shard."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:2823
+#: src/Discovery/StaticBridge.php:2853
 msgid "Multiple registry entries resolved to the same static filename."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:2900
+#: src/Discovery/StaticBridge.php:2930
 msgid "The publication generator did not return a string body."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3166
+#: src/Discovery/StaticBridge.php:3189
 msgid "Static reconciliation failed."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3252
+#: src/Discovery/StaticBridge.php:3275
 msgid "The full sync completed, but its monotonic freshness checkpoint could not be persisted."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3262
+#: src/Discovery/StaticBridge.php:3285
 msgid "The freshness checkpoint could not be read safely, so its next timer was deferred."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3779
+#: src/Discovery/StaticBridge.php:3806
 msgid "Static purge could not verify its bounded ownership checkpoint."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3791
+#: src/Discovery/StaticBridge.php:3818
 msgid "Purge is only allowed on the main site."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3800
+#: src/Discovery/StaticBridge.php:3827
 msgid "The generated-file purge scope is invalid."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3809
-#: src/Discovery/StaticBridge.php:4038
+#: src/Discovery/StaticBridge.php:3836
+#: src/Discovery/StaticBridge.php:4061
 msgid "WP_Filesystem initialization failed."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3826
+#: src/Discovery/StaticBridge.php:3853
 msgid "An invalid generated-file inventory path was retained."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3871
+#: src/Discovery/StaticBridge.php:3898
 msgid "The ownership record is invalid, so the file was retained."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3878
+#: src/Discovery/StaticBridge.php:3905
 msgid "The owned file could not be resolved safely for reconciliation."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3922
+#: src/Discovery/StaticBridge.php:3949
 msgid "The file could not be read, so it was retained during purge."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3935
+#: src/Discovery/StaticBridge.php:3962
 msgid "The file changed after Cybermaps wrote it and was retained during purge."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3957
+#: src/Discovery/StaticBridge.php:3985
 msgid "The owned generated file was retained with a durable deletion tombstone for recovery."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3961
+#: src/Discovery/StaticBridge.php:3989
 msgid "Static purge stopped with a pending deletion tombstone."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:3996
-#: src/Discovery/StaticBridge.php:4095
+#: src/Discovery/StaticBridge.php:4121
 msgid "An existing file is not proven to be owned by Cybermaps and was retained after generation failed."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:4141
+#: src/Discovery/StaticBridge.php:4175
 msgid "Targeted purge stopped with a pending deletion tombstone."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:4165
+#: src/Discovery/StaticBridge.php:4199
 msgid "A malformed static publication intent is blocking stale-lease takeover and requires administrator review."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:4180
+#: src/Discovery/StaticBridge.php:4214
 msgid "A pending static publication intent blocked automatic stale-lease takeover. Quiesce every static worker, then use the confirmed administrator recovery action."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:4261
+#: src/Discovery/StaticBridge.php:4296
 msgid "An ownership checkpoint needs repair, but its durable retry marker could not be verified."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:4437
+#: src/Discovery/StaticBridge.php:4473
 msgid "WordPress rejected the background synchronization event."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:4835
+#: src/Discovery/StaticBridge.php:4871
 msgid "Static synchronization ended before it could publish a final report."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:4990
+#: src/Discovery/StaticBridge.php:5026
 msgid "A pending static write intent is malformed or could not be read safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5007
+#: src/Discovery/StaticBridge.php:5043
 msgid "A pending static write could not reconcile its ownership checkpoint safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5014
+#: src/Discovery/StaticBridge.php:5050
 msgid "A reconciled static write intent could not be cleared safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5034
-#: src/Discovery/StaticBridge.php:5042
+#: src/Discovery/StaticBridge.php:5070
+#: src/Discovery/StaticBridge.php:5078
 msgid "A pending static write intent could not resolve its publication path safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5055
+#: src/Discovery/StaticBridge.php:5091
 msgid "A pending static write target is too large or unreadable to reconcile safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5063
+#: src/Discovery/StaticBridge.php:5098
 msgid "A pending static write target could not be read safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5116
+#: src/Discovery/StaticBridge.php:5151
 msgid "A pending static write target changed independently and was preserved for manual review."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5152
+#: src/Discovery/StaticBridge.php:5188
 msgid "The owned publication was retained because its durable deletion tombstone could not be checkpointed."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5162
+#: src/Discovery/StaticBridge.php:5198
 msgid "The deletion tombstone was preserved because the operation lease was lost before filesystem deletion."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5213
+#: src/Discovery/StaticBridge.php:5249
 msgid "The pending deletion tombstone could not initialize the WordPress filesystem API."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5220
+#: src/Discovery/StaticBridge.php:5256
 msgid "The pending deletion tombstone was preserved because its database fence or exact journal row could not be revalidated."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5230
+#: src/Discovery/StaticBridge.php:5266
 msgid "The pending deletion tombstone could not resolve its publication path safely."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5260
+#: src/Discovery/StaticBridge.php:5297
 msgid "The pending deletion target could not be verified safely and was preserved."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5269
+#: src/Discovery/StaticBridge.php:5305
 msgid "The pending deletion target could not be read and was preserved."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5290
+#: src/Discovery/StaticBridge.php:5326
 msgid "The deletion tombstone was preserved because its fence was lost immediately before filesystem deletion."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5328
+#: src/Discovery/StaticBridge.php:5367
 msgid "The owned publication could not be deleted; its tombstone was preserved for recovery."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5355
+#: src/Discovery/StaticBridge.php:5394
 msgid "The publication body is absent, but its ownership checkpoint or deletion tombstone could not be finalized."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5407
+#: src/Discovery/StaticBridge.php:5446
 msgid "A verified successor publication superseded the pending deletion and was preserved."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5415
+#: src/Discovery/StaticBridge.php:5454
 msgid "A third-party body replaced the pending deletion target and was preserved for administrator review."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5540
+#: src/Discovery/StaticBridge.php:5579
 msgid "Static root files are disabled on WordPress multisite; dynamic delivery remains active."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5541
+#: src/Discovery/StaticBridge.php:5580
 msgid "Static generation is suspended while the plugin is inactive or uninstalling."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5542
+#: src/Discovery/StaticBridge.php:5581
 msgid "Settings changed during generation, so the obsolete write was cancelled."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5543
+#: src/Discovery/StaticBridge.php:5582
 msgid "The Static File Engine is disabled."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5545
+#: src/Discovery/StaticBridge.php:5584
 msgid "The AI Publication Hub is disabled."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5546
+#: src/Discovery/StaticBridge.php:5585
 msgid "This file is outside the active Static File Engine mode."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5547
+#: src/Discovery/StaticBridge.php:5586
 msgid "The generated-file operation no longer owns its coordination lock and was stopped before another write."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5550
+#: src/Discovery/StaticBridge.php:5589
 msgid "The generated-file write was cancelled."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5715
+#: src/Discovery/StaticBridge.php:5761
 msgid "A remote or differently rooted frontend requires an explicit physical publication root."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5746
+#: src/Discovery/StaticBridge.php:5796
 msgid "Private publication storage is unavailable. Route this publication to WordPress for dynamic delivery."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5794
+#: src/Discovery/StaticBridge.php:5844
 msgid "The origin document root could not be derived safely from the WordPress home path."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5813
+#: src/Discovery/StaticBridge.php:5863
 msgid "The physical publication root is not an absolute path."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5822
+#: src/Discovery/StaticBridge.php:5874
 msgid "The physical publication root does not exist or is not a directory."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5836
-msgid "The generated path escapes the configured publication root."
-msgstr ""
-
-#: src/Discovery/StaticBridge.php:5845
+#: src/Discovery/StaticBridge.php:5891
 msgid "A destination directory resolves outside the configured publication root."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5909
+#: src/Discovery/StaticBridge.php:5966
 msgid "WordPress could not initialize the filesystem for the configured publication root."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:5917
+#: src/Discovery/StaticBridge.php:5974
 msgid "The configured physical publication root is not writable."
 msgstr ""
 
-#: src/Discovery/StaticBridge.php:6158
-#: src/Discovery/StaticBridge.php:6167
-msgid "The existing complete LLMS file size could not be checked safely, so the file was retained."
-msgstr ""
-
-#: src/Discovery/StaticBridge.php:6179
-msgid "The existing complete LLMS file exceeds the bounded ownership-verification limit and was retained rather than read or overwritten."
-msgstr ""
-
-#: src/Discovery/StaticBridge.php:6198
+#: src/Discovery/StaticBridge.php:6231
 msgid "Static reconciliation stopped because this request no longer owned its operation lock."
 msgstr ""
 
@@ -10256,11 +10394,11 @@ msgstr ""
 msgid "WordPress owns exact internal routes and global Apache/LiteSpeed rules for Cybermaps well-known publications."
 msgstr ""
 
-#: src/Discovery/WellKnownRoutingBridge.php:139
+#: src/Discovery/WellKnownRoutingBridge.php:153
 msgid "Canonical well-known publications reached WordPress with conforming responses."
 msgstr ""
 
-#: src/Discovery/WellKnownRoutingBridge.php:140
+#: src/Discovery/WellKnownRoutingBridge.php:154
 msgid "At least one canonical well-known publication did not return its registered response."
 msgstr ""
 
@@ -10755,6 +10893,18 @@ msgstr ""
 #: assets/js/admin-command-center.js:803
 #: assets/js/setup-wizard.js:735
 msgid "Continue"
+msgstr ""
+
+#: assets/js/admin-command-center.js:829
+msgid "Rotating the API secret…"
+msgstr ""
+
+#: assets/js/admin-command-center.js:840
+msgid "The server did not return a usable replacement secret."
+msgstr ""
+
+#: assets/js/admin-command-center.js:852
+msgid "Could not rotate the API secret."
 msgstr ""
 
 #: assets/js/setup-wizard.js:181

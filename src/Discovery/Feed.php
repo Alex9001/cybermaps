@@ -35,25 +35,37 @@ class Feed {
 			return;
 		}
 
-		$settings = \Cybermaps\Core\ConfigurationStore::settings();
-		if ( empty( $settings['enable_discovery_hub'] ) ) {
-			return;
-		}
-
-		PublicationRequestGuard::enforce_active_route();
+		$generation = \Cybermaps\Core\CacheManager::get_generation( 'discovery', true );
 		try {
+			$settings = \Cybermaps\Core\ConfigurationStore::publication_settings();
+			if ( empty( $settings['enable_discovery_hub'] ) ) {
+				return;
+			}
+			self::require_current_generation( $generation );
+			\Cybermaps\Core\ConfigurationStore::publication_discovery();
+
+			PublicationRequestGuard::enforce_active_route();
 			$output = $this->get_json_content();
+			Integrity::send_headers( $output, 15 * MINUTE_IN_SECONDS, null, $generation );
+		} catch ( \Cybermaps\Core\BuildUnavailableException $error ) {
+			PublicationRequestGuard::serve_unavailable( $error );
 		} catch ( PublicationSizeLimitException $error ) {
 			PublicationRequestGuard::serve_size_limit_error( $error );
 		}
 
-		Integrity::send_headers( $output, 15 * MINUTE_IN_SECONDS );
 		header( 'Content-Type: application/feed+json; charset=utf-8' );
 
 		if ( ! empty( $settings['enable_websub'] ) ) {
 			( new WebSub() )->send_discovery_headers(
 				\Cybermaps\Core\EndpointRegistry::get_instance()->get_url( 'feed' )
 			);
+		}
+
+		try {
+			self::require_current_generation( $generation );
+		} catch ( \Cybermaps\Core\BuildUnavailableException $error ) {
+			Integrity::clear_representation_headers();
+			PublicationRequestGuard::serve_unavailable( $error );
 		}
 
 		if ( ! \Cybermaps\Core\ReadOnlyRequest::is_head() ) {
@@ -68,7 +80,10 @@ class Feed {
 	 * @return string
 	 */
 	public function get_json_content(): string {
-		$settings = \Cybermaps\Core\ConfigurationStore::settings();
+		$generation = \Cybermaps\Core\CacheManager::get_generation( 'discovery', true );
+		self::require_current_generation( $generation );
+		$settings = \Cybermaps\Core\ConfigurationStore::publication_settings();
+		\Cybermaps\Core\ConfigurationStore::publication_discovery();
 
 		$full_content    = ! empty( $settings['ai_feed_full_content'] );
 		$include_authors = ! empty( $settings['ai_feed_include_authors'] );
@@ -88,7 +103,15 @@ class Feed {
 		PublicationSizeLimitException::require_value_capacity( $feed, 'feed.json', self::MAX_OUTPUT_BYTES );
 		$output = \Cybermaps\Core\ProtocolOutput::json( $feed );
 		PublicationSizeLimitException::require_capacity( strlen( $output ), 'feed.json', self::MAX_OUTPUT_BYTES );
+		self::require_current_generation( $generation );
 		return $output;
+	}
+
+	/** Never publish feed items selected across a privacy invalidation. */
+	private static function require_current_generation( int $generation ): void {
+		if ( $generation < 0 || \Cybermaps\Core\CacheManager::get_generation( 'discovery', true ) !== $generation ) {
+			throw new \Cybermaps\Core\BuildUnavailableException( esc_html__( 'Cybermaps content changed during feed publication. Please retry shortly.', 'cybermaps' ) );
+		}
 	}
 
 	/**

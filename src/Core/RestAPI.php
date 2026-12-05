@@ -9,8 +9,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 class RestAPI {
 	private EndpointRegistry $endpoints;
 
+	/** @var \WeakMap<object,int> */
+	private \WeakMap $briefing_request_generations;
+
+	/** @var \WeakMap<\WP_REST_Response,int> */
+	private \WeakMap $briefing_response_generations;
+
 	public function __construct( ?EndpointRegistry $endpoints = null ) {
-		$this->endpoints = $endpoints ?? EndpointRegistry::get_instance();
+		$this->endpoints                     = $endpoints ?? EndpointRegistry::get_instance();
+		$this->briefing_request_generations  = new \WeakMap();
+		$this->briefing_response_generations = new \WeakMap();
 	}
 
 	/**
@@ -31,6 +39,7 @@ class RestAPI {
 	 */
 	public function add_public_cache_headers( $response, $server, $request ) {
 		unset( $server );
+		$response = $this->guard_tracked_briefing_response( $response, $request );
 		if ( ! $this->is_public_cache_response( $response, $request ) ) {
 			return $response;
 		}
@@ -329,39 +338,49 @@ class RestAPI {
 		return $response;
 	}
 
-	public function get_llms_tldr() {
-		$tldr = new \Cybermaps\Discovery\LLMSTLDR();
+	/**
+	 * Return the current budgeted briefing under the generation pinned for this request.
+	 *
+	 * @param mixed $request REST request when WordPress dispatches the route.
+	 */
+	public function get_llms_tldr( $request = null ) {
+		$generation = $this->briefing_generation_for( $request );
+		$tldr       = new \Cybermaps\Discovery\LLMSTLDR();
 		try {
-			return rest_ensure_response( array( 'content' => $tldr->get_content() ) );
+			$content  = $tldr->get_content();
+			$response = rest_ensure_response( array( 'content' => $content ) );
+			self::require_current_briefing_generation( $generation );
 		} catch ( BuildUnavailableException $error ) {
-			return new \WP_REST_Response(
-				array(
-					'code'    => 'cybermaps_publication_unavailable',
-					'message' => $error->getMessage(),
-				),
-				503,
-				array(
-					'Retry-After'   => BuildUnavailableException::RETRY_AFTER,
-					'Cache-Control' => 'no-store, max-age=0',
-				)
-			);
+			$response = $this->publication_unavailable_response( $error );
 		}
+		$this->briefing_response_generations[ $response ] = $generation;
+		return $response;
 	}
 
 	/**
 	 * Require both the AI Publication Hub and the experimental briefing opt-in.
+	 *
+	 * @param mixed $request REST request when WordPress dispatches the route.
 	 */
-	public function check_llms_tldr_permission() {
-		$hub_permission = $this->check_discovery_hub_permission();
-		if ( true !== $hub_permission ) {
-			return $hub_permission;
+	public function check_llms_tldr_permission( $request = null ) {
+		$this->pin_briefing_generation( $request );
+		try {
+			$settings = ConfigurationStore::publication_settings();
+		} catch ( BuildUnavailableException $error ) {
+			return new \WP_Error(
+				'cybermaps_publication_unavailable',
+				$error->getMessage(),
+				array( 'status' => 503 )
+			);
 		}
-		if (
-			! $this->endpoints->is_enabled(
-				'llms_tldr',
-				ConfigurationStore::settings()
-			)
-		) {
+		if ( empty( $settings['enable_discovery_hub'] ) ) {
+			return new \WP_Error(
+				'discovery_hub_disabled',
+				__( 'AI Publication Hub is disabled.', 'cybermaps' ),
+				array( 'status' => 404 )
+			);
+		}
+		if ( ! $this->endpoints->is_enabled( 'llms_tldr', $settings ) ) {
 			return new \WP_Error(
 				'budgeted_briefing_disabled',
 				__( 'The experimental budgeted site briefing is disabled.', 'cybermaps' ),
@@ -502,13 +521,110 @@ class RestAPI {
 		return $row;
 	}
 
-	private function is_public_cache_response( mixed $response, mixed $request ): bool {
-		if ( ! $response instanceof \WP_REST_Response || ! is_object( $request ) || ! method_exists( $request, 'get_route' ) ) {
+	/** Replace only a stale successful briefing while preserving its non-success dispatch result. */
+	private function guard_tracked_briefing_response( mixed $response, mixed $request ): mixed {
+		if ( ! $response instanceof \WP_REST_Response ) {
+			return $response;
+		}
+		if ( self::is_publication_unavailable_response( $response ) ) {
+			$response->header( 'Retry-After', BuildUnavailableException::RETRY_AFTER );
+			$response->header( 'Cache-Control', 'no-store, max-age=0' );
+			return $response;
+		}
+
+		$status = (int) $response->get_status();
+		if ( $status < 200 || $status >= 300 ) {
+			return $response;
+		}
+		$generation = $this->tracked_briefing_generation( $response, $request );
+		if ( null === $generation || self::briefing_generation_is_current( $generation ) ) {
+			return $response;
+		}
+
+		return $this->publication_unavailable_response(
+			new BuildUnavailableException( esc_html__( 'Cybermaps content changed during budgeted briefing publication. Please retry shortly.', 'cybermaps' ) )
+		);
+	}
+
+	/** Pin the durable generation before briefing authorization work begins. */
+	private function pin_briefing_generation( mixed $request ): int {
+		$generation = CacheManager::get_generation( 'discovery', true );
+		if ( is_object( $request ) ) {
+			$this->briefing_request_generations[ $request ] = $generation;
+		}
+		return $generation;
+	}
+
+	/** Use the permission-time fence, or pin one when a callback is invoked directly. */
+	private function briefing_generation_for( mixed $request ): int {
+		if ( is_object( $request ) && isset( $this->briefing_request_generations[ $request ] ) ) {
+			return $this->briefing_request_generations[ $request ];
+		}
+		return $this->pin_briefing_generation( $request );
+	}
+
+	/** Return the generation bound to this exact briefing response or request. */
+	private function tracked_briefing_generation( mixed $response, mixed $request ): ?int {
+		if ( $response instanceof \WP_REST_Response && isset( $this->briefing_response_generations[ $response ] ) ) {
+			return $this->briefing_response_generations[ $response ];
+		}
+		if ( is_object( $request ) && isset( $this->briefing_request_generations[ $request ] ) ) {
+			return $this->briefing_request_generations[ $request ];
+		}
+		return null;
+	}
+
+	private static function briefing_generation_is_current( int $generation ): bool {
+		return $generation >= 0 && CacheManager::get_generation( 'discovery', true ) === $generation;
+	}
+
+	/** Never return a briefing whose inputs crossed a privacy invalidation. */
+	private static function require_current_briefing_generation( int $generation ): void {
+		if ( ! self::briefing_generation_is_current( $generation ) ) {
+			throw new BuildUnavailableException( esc_html__( 'Cybermaps content changed during budgeted briefing publication. Please retry shortly.', 'cybermaps' ) );
+		}
+	}
+
+	/** Identify the public retryable failure envelope independent of how it was produced. */
+	private static function is_publication_unavailable_response( \WP_REST_Response $response ): bool {
+		if ( 503 !== (int) $response->get_status() ) {
 			return false;
+		}
+		$data = $response->get_data();
+		return is_array( $data )
+			&& is_scalar( $data['code'] ?? null )
+			&& 'cybermaps_publication_unavailable' === (string) $data['code'];
+	}
+
+	/** The public retryable failure contract for an invalidated publication build. */
+	private function publication_unavailable_response( BuildUnavailableException $error ): \WP_REST_Response {
+		return new \WP_REST_Response(
+			array(
+				'code'    => 'cybermaps_publication_unavailable',
+				'message' => $error->getMessage(),
+			),
+			503,
+			array(
+				'Retry-After'   => BuildUnavailableException::RETRY_AFTER,
+				'Cache-Control' => 'no-store, max-age=0',
+			)
+		);
+	}
+
+	private function rest_route_id( mixed $request ): string {
+		if ( ! is_object( $request ) || ! method_exists( $request, 'get_route' ) ) {
+			return '';
 		}
 		$route = $request->get_route();
 		$match = is_scalar( $route ) ? $this->endpoints->match_rest_path( (string) $route ) : null;
-		$id    = null === $match ? '' : (string) ( $match['id'] ?? '' );
+		return null === $match ? '' : (string) ( $match['id'] ?? '' );
+	}
+
+	private function is_public_cache_response( mixed $response, mixed $request ): bool {
+		if ( ! $response instanceof \WP_REST_Response ) {
+			return false;
+		}
+		$id = $this->rest_route_id( $request );
 		return in_array( $id, array( 'rest_root', 'public_health', 'rest_mcp_server_card', 'rest_llms_tldr', 'rest_search' ), true ) && ( ! method_exists( $response, 'get_status' ) || 200 === (int) $response->get_status() );
 	}
 

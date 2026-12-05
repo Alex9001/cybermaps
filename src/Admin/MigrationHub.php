@@ -5,6 +5,7 @@ namespace Cybermaps\Admin;
 
 use Cybermaps\Admin\Settings\Sanitizers\DiscoveryCenterSanitizer;
 use Cybermaps\Admin\Settings\Sanitizers\RobotsManagerSanitizer;
+use Cybermaps\Admin\Settings\Sanitizers\SettingsAdvancedNormalizer;
 use Cybermaps\Admin\Settings\Sanitizers\SettingsSanitizer;
 use Cybermaps\Core\CrawlerRegistry;
 
@@ -2420,7 +2421,7 @@ final class MigrationHub {
 	 * @param array<string,mixed> $state Mutable preparation state.
 	 */
 	private function preserve_backup_api_secret( string $mode, array &$state ): void {
-		if ( 'merge' !== $mode || ! empty( $state['settings']['api_secret'] ) || empty( $state['current']['cybermaps_settings']['api_secret'] ) ) {
+		if ( 'merge' !== $mode || '' !== $this->backup_api_secret( $state['settings'] ) || '' === $this->backup_api_secret( $state['current']['cybermaps_settings'] ) ) {
 			return;
 		}
 
@@ -2446,7 +2447,7 @@ final class MigrationHub {
 	}
 
 	/**
-	 * Sanitize backup settings and append secret-generation warnings.
+	 * Sanitize backup settings and append redacted credential warnings.
 	 *
 	 * @param array<string,mixed> $configuration Backup configuration.
 	 * @param string              $mode Import mode.
@@ -2454,16 +2455,34 @@ final class MigrationHub {
 	 * @return array<string,mixed>
 	 */
 	private function sanitize_backup_settings( array $configuration, string $mode, array &$state ): array {
-		$settings_base = 'merge' === $mode ? $state['current']['cybermaps_settings'] : array();
-		if ( 'merge' === $mode && empty( $state['merge_fields']['cybermaps_settings'] ) ) {
-			$sanitized = $state['current']['cybermaps_settings'];
-		} else {
-			$sanitized = SettingsSanitizer::sanitize_import( $state['settings'], $settings_base );
+		$backup_secret = $this->backup_api_secret( $configuration['cybermaps_settings'] );
+		if ( '' !== $backup_secret && ! SettingsAdvancedNormalizer::is_strong_api_secret( $backup_secret ) ) {
+			$state['warnings'][] = __( 'The backup contains a weak or legacy API secret (value redacted). It will be restored exactly for compatibility. Rotate it after import.', 'cybermaps' );
 		}
-		if ( 'overwrite' === $mode && empty( $configuration['cybermaps_settings']['api_secret'] ) && ! empty( $sanitized['api_secret'] ) ) {
+		if ( 'merge' === $mode && empty( $state['merge_fields']['cybermaps_settings'] ) ) {
+			return $state['current']['cybermaps_settings'];
+		}
+
+		$settings_base  = 'merge' === $mode ? $state['current']['cybermaps_settings'] : array();
+		$settings_input = $state['settings'];
+		unset( $settings_input['api_secret'] );
+		// Treat backup credentials as stored values so the sanitizer preserves their bytes.
+		if ( '' !== $backup_secret ) {
+			$settings_base['api_secret'] = $backup_secret;
+		} elseif ( 'overwrite' === $mode ) {
 			$state['warnings'][] = __( 'The backup did not contain an API secret, so Cybermaps generated a new one during Full Replace.', 'cybermaps' );
 		}
-		return $sanitized;
+		return SettingsSanitizer::sanitize_import( $settings_input, $settings_base );
+	}
+
+	/**
+	 * Resolve a backup secret using the same scalar format as REST authentication.
+	 *
+	 * @param array<string,mixed> $settings Backup or destination settings.
+	 */
+	private function backup_api_secret( array $settings ): string {
+		$secret = $settings['api_secret'] ?? '';
+		return is_scalar( $secret ) ? (string) $secret : '';
 	}
 
 	/**

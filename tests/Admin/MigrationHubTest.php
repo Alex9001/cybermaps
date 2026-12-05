@@ -202,6 +202,55 @@ final class MigrationHubTest extends TestCase {
 		$this->assertSame( 'source-secret', $settings['api_secret'] );
 	}
 
+	public function test_weak_backup_secret_preview_warning_is_redacted_and_overwrite_restores_exact_secret(): void {
+		$weak_secret = str_repeat( 's', 32 );
+		update_option(
+			'cybermaps_settings',
+			array(
+				'agency_name' => 'Source Studio',
+				'api_secret'  => $weak_secret,
+			)
+		);
+		update_option( 'cybermaps_discovery_center', '{}' );
+		update_option( 'cybermaps_robots_manager', array() );
+		update_option( 'cybermaps_identity_data', array() );
+		$backup = MigrationHub::get_instance()->generate_backup();
+
+		update_option(
+			'cybermaps_settings',
+			array(
+				'agency_name' => 'Destination Studio',
+				'api_secret'  => 'destination-secret',
+			)
+		);
+
+		$hub     = MigrationHub::get_instance();
+		$preview = $hub->preview( $backup, 'overwrite' );
+		$this->assertSame( array(), $preview['errors'] );
+		$warnings = implode( ' ', array_map( 'strval', $preview['warnings'] ) );
+		$this->assertStringContainsString( 'weak or legacy API secret (value redacted)', $warnings );
+		$this->assertStringContainsString( 'Rotate it after import', $warnings );
+		$this->assertStringNotContainsString( $weak_secret, json_encode( $preview, JSON_THROW_ON_ERROR ) );
+
+		$result = $hub->import_previewed( $backup, 'overwrite', $preview['content_hash'], $preview['configuration_hash'] );
+		$this->assertSame( $weak_secret, get_option( 'cybermaps_settings' )['api_secret'] );
+		$this->assertStringContainsString( 'weak or legacy API secret (value redacted)', implode( ' ', $result['warnings'] ) );
+	}
+
+	public function test_backup_merge_restores_legacy_secret_bytes_exactly(): void {
+		$hub = MigrationHub::get_instance();
+		foreach ( array( '0', " legacy\t<secret>%21 " ) as $secret ) {
+			update_option( 'cybermaps_settings', array( 'api_secret' => $secret ) );
+			$backup = $hub->generate_backup();
+
+			update_option( 'cybermaps_settings', array( 'api_secret' => 'destination-secret' ) );
+			$result = $hub->import( $backup, 'merge' );
+
+			$this->assertSame( $secret, get_option( 'cybermaps_settings' )['api_secret'] );
+			$this->assertStringContainsString( 'Rotate it after import', implode( ' ', $result['warnings'] ) );
+		}
+	}
+
 	public function test_importing_a_backup_into_its_source_does_not_materialize_defaults(): void {
 		update_option(
 			'cybermaps_settings',
